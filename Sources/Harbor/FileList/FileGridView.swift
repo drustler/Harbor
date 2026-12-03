@@ -64,7 +64,7 @@ struct FileGridView: View {
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.space) { window.controller?.toggleQuickLook(nil); return .handled }
-        .onKeyPress(.return) { window.controller?.renameSelection(nil); return .handled }
+        .onKeyPress(.return) { window.controller?.openSelection(nil); return .handled }   // F2 renames
         .onKeyPress(.tab) {
             guard window.state.isSplit else { return .ignored }
             window.switchPane()

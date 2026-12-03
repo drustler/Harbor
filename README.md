@@ -12,6 +12,12 @@ wanted for daily use. It's a work in progress and I've only tested it on macOS 2
 - Copy paths as plain paths, `~/…` paths or shell-quoted paths.
 - New File from the toolbar or the right-click menu, with your own templates.
 - Pinned folders in named groups, with custom icons and colours. ⌘1 to ⌘9 open the first nine.
+- A terminal inside the window. F4 opens a shell below the folder view. It starts in the
+  folder you're looking at and follows you when you navigate, and a `cd` in the terminal
+  moves the view along.
+- Return opens, F2 renames. In Finder, Return starts renaming and opening needs ⌘↓.
+- A filter bar. ⌘I narrows down the current folder while you type. Finder's search field
+  starts a search, by default across the whole Mac.
 
 Harbor is written in Swift (AppKit and SwiftUI) and builds with Swift Package Manager.
 You don't need Xcode.
@@ -58,6 +64,15 @@ without Xcode).
 
 ## Using it
 
+- **Terminal:** F4 shows the active pane's shell and puts the cursor in it. Press F4 again to
+  hide it. The shell keeps running while hidden, and each pane has its own. Drag the line
+  above it to change its height. When you navigate, Harbor types a `cd` into the shell, but
+  only while the shell sits at its prompt. It never types into a running program.
+- **Function keys:** on most Mac keyboards F2, F4, F5 and F6 need the fn key, unless you
+  turn on "Use F1, F2, etc. keys as standard function keys" in System Settings › Keyboard.
+- **Filter:** ⌘I opens the filter bar. Every word you type must appear in the name, and
+  case and accents don't matter. ↓ or Return moves to the list. Esc clears and closes it.
+
 - **Split view (optional):** windows start with one pane. ⌘\ or the toolbar button splits
   in two and back. Up to four panes: the split icon in a pane's tab bar (or ⌥⌘\) adds one to
   its right, the ⊠ icon (or ⇧⌘\) closes it, and dividers can be dragged. Tab / ⇧Tab move between
@@ -68,6 +83,7 @@ without Xcode).
   right-click a file for Copy Path, Copy Path as ~/…, or Copy as Shell-Quoted Path.
 - **New File:** toolbar New File menu, right-click empty space, or ⌥⌘N for the default type
   (you can change it in Settings). The new file goes straight into rename.
+- **Panes:** the pane you're working in shows its path bar normally; the others are dimmed.
 - **Pins:** drag a folder to the sidebar, right-click → Pin to Sidebar, or ⌘D. Right-click a
   pin to rename it or change its icon and colour. The first nine pins open with ⌘1…⌘9.
 - **Safety:** delete always moves to the Trash. Replace on a name conflict moves the old item
@@ -89,6 +105,8 @@ opens it.
 | Next / previous tab | ⌃Tab / ⌃⇧Tab |
 | Next / previous pane | Tab / ⇧Tab |
 | Edit path | ⌘L |
+| Filter this folder | ⌘I |
+| Terminal | F4 |
 | Copy path of selection | ⌥⌘C |
 | New file (default type) / new folder | ⌥⌘N / ⇧⌘N |
 | Pin folder / duplicate | ⌘D / ⇧⌘D |
@@ -97,10 +115,11 @@ opens it.
 | Show hidden files | ⇧⌘. |
 | Copy / move to next pane | F5 / F6 |
 | Move to Trash | ⌘⌫ |
-| Open / enclosing folder | ⌘O or ⌘↓ / ⌘↑ |
+| Open / enclosing folder | Return, ⌘O or ⌘↓ / ⌘↑ |
 | Back / forward | ⌘[ / ⌘] |
-| Rename | Return |
-| Quick Look / Get Info | Space / ⌘I |
+| Open | Return |
+| Rename | F2 |
+| Quick Look / Get Info | Space / ⌥⌘I |
 | Undo / redo | ⌘Z / ⇧⌘Z |
 | Copy / paste / paste as move | ⌘C / ⌘V / ⌥⌘V |
 

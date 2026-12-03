@@ -61,6 +61,10 @@ struct PaneView: View {
             VStack(spacing: 0) {
                 TabBarView(model: model, paneIndex: paneIndex)
                 PathBarView(model: model, paneIndex: paneIndex, url: tab.url, isActive: isActive)
+                if tabModel.isFiltering {
+                    Divider()
+                    FilterBar(tab: tabModel)
+                }
                 Divider()
                 ZStack {
                     switch tab.viewMode {
@@ -75,6 +79,9 @@ struct PaneView: View {
                 }
                 Divider()
                 StatusBar(model: model, tab: tabModel, tabState: tab)
+                if let session = model.terminal(for: pane.id) {
+                    TerminalPanel(model: model, paneID: pane.id, session: session)
+                }
             }
             .background(Color(nsColor: .textBackgroundColor))
             .simultaneousGesture(TapGesture().onEnded { model.activate(pane: paneIndex) })
@@ -111,8 +118,9 @@ struct StatusBar: View {
     var summary: String {
         let n = tab.items.count
         let selected = tab.selection.count
-        let items = n == 1 ? "1 item" : "\(n) items"
-        return selected > 0 ? "\(selected) of \(items) selected" : items
+        var items = n == 1 ? "1 item" : "\(n) items"
+        if tab.isFiltering && n != tab.totalCount { items = "\(n) of \(tab.totalCount) items" }
+        return selected > 0 ? "\(selected) selected, \(items)" : items
     }
 }
 

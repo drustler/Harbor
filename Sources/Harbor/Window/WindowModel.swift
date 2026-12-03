@@ -18,6 +18,12 @@ final class WindowModel {
     /// Shown while a long copy/move runs.
     var progress: OperationProgress?
 
+    /// Shells by pane id (F4). Kept while hidden so the shell's history survives.
+    @ObservationIgnored private(set) var terminals: [UUID: TerminalSession] = [:]
+    /// Panes whose terminal is showing.
+    var terminalPanes: Set<UUID> = []
+    var terminalHeight: CGFloat = 220
+
     init(state: WindowState) {
         self.state = state
         syncTabs()
@@ -66,6 +72,7 @@ final class WindowModel {
 
     private func stateDidChange(from old: WindowState) {
         syncTabs()
+        syncTerminals()
         controller?.stateDidChange()
     }
 
@@ -206,4 +213,71 @@ final class CancelFlag: @unchecked Sendable {
 extension WindowModel {
     func goBackIn(pane: Int) { state.panes[pane].updateActiveTab { _ = $0.goBack() } }
     func goForwardIn(pane: Int) { state.panes[pane].updateActiveTab { _ = $0.goForward() } }
+}
+
+// MARK: Terminal (F4)
+
+extension WindowModel {
+    func terminal(for paneID: UUID) -> TerminalSession? {
+        terminalPanes.contains(paneID) ? terminals[paneID] : nil
+    }
+
+    /// F4: opens the active pane's shell, moves focus into it, or hides it if it has focus.
+    func toggleTerminal() {
+        let pane = activePane
+        if terminalPanes.contains(pane.id), let session = terminals[pane.id] {
+            if session.view.window?.firstResponder === session.view {
+                terminalPanes.remove(pane.id)
+                focusToken += 1
+            } else {
+                focus(session)
+            }
+            return
+        }
+        let session = terminals[pane.id] ?? makeTerminal(for: pane)
+        terminalPanes.insert(pane.id)
+        focus(session)
+    }
+
+    private func makeTerminal(for pane: PaneState) -> TerminalSession {
+        let session = TerminalSession(folder: pane.activeTab.url)
+        let paneID = pane.id
+        session.onDirectoryChange = { [weak self] url in
+            // `cd` in the shell: move the pane along without taking focus from the shell.
+            guard let self, let p = self.state.panes.first(where: { $0.id == paneID }) else { return }
+            self.navigate(tab: p.activeTabID, to: url)
+        }
+        session.onExit = { [weak self] in
+            guard let self else { return }
+            self.terminals[paneID] = nil
+            self.terminalPanes.remove(paneID)
+            self.focusToken += 1
+        }
+        terminals[pane.id] = session
+        return session
+    }
+
+    private func focus(_ session: TerminalSession) {
+        DispatchQueue.main.async { session.view.window?.makeFirstResponder(session.view) }
+    }
+
+    /// Shells follow their pane's folder; shells of closed panes end.
+    func syncTerminals() {
+        guard !terminals.isEmpty else { return }
+        for (id, session) in terminals {
+            if let pane = state.panes.first(where: { $0.id == id }) {
+                session.follow(pane.activeTab.url)
+            } else {
+                session.terminate()
+                terminals[id] = nil
+                terminalPanes.remove(id)
+            }
+        }
+    }
+
+    func closeTerminals() {
+        for session in terminals.values { session.terminate() }
+        terminals = [:]
+        terminalPanes = []
+    }
 }

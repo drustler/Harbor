@@ -10,7 +10,16 @@ final class TabModel {
 
     private(set) var loadedURL: URL?
     private(set) var rawItems: [FileItem] = []
+    /// What the file views show: the sorted listing, narrowed by `filterText`.
     private(set) var items: [FileItem] = []
+    @ObservationIgnored private var sortedItems: [FileItem] = []
+    /// ⌘I filter bar: shown while true; `filterText` narrows `items`.
+    var isFiltering = false
+    var filterText = "" {
+        didSet { if filterText != oldValue { items = filterItems(sortedItems, matching: filterText) } }
+    }
+    /// Bumped to put keyboard focus in the filter field.
+    var filterFocusToken = 0
     private(set) var error: ListingError?
     private(set) var isLoading = false
     var selection: Set<URL> = []
@@ -44,7 +53,7 @@ final class TabModel {
         guard force || changedFolder || changedHidden || loadedURL == nil else {
             // Window state changes for many reasons (divider drags, other panes);
             // only re-sort when the sort itself changed.
-            if changedSort { items = sortItems(rawItems, by: sort) }
+            if changedSort { setSorted(sortItems(rawItems, by: sort)) }
             return
         }
         if changedFolder {
@@ -52,7 +61,9 @@ final class TabModel {
             selection = []
             renamingURL = nil
             rawItems = []
-            items = []
+            setSorted([])
+            filterText = ""
+            isFiltering = false
             restartWatcherIfVisible(url)
         }
         loadedURL = url
@@ -67,7 +78,7 @@ final class TabModel {
                 guard let self, !Task.isCancelled, self.loadedURL == url else { return }
                 self.isLoading = false
                 self.rawItems = []
-                self.items = []
+                self.setSorted([])
                 let listingError = (error as? ListingError) ?? .other(error.localizedDescription)
                 if listingError == .notFound || listingError == .notADirectory {
                     // The folder vanished: go to the closest folder that still exists.
@@ -83,7 +94,7 @@ final class TabModel {
         error = nil
         isLoading = false
         rawItems = listed
-        items = sortItems(listed, by: sort)
+        setSorted(sortItems(listed, by: sort))
         // Keep the selection, mapped onto the listing's own URLs (folder URLs may
         // differ only by a trailing slash).
         let wanted = Set(selection.map(\.standardizedFileURL.path))
@@ -100,6 +111,25 @@ final class TabModel {
             renamingURL = match.url
             pendingRename = nil
         }
+    }
+
+    private func setSorted(_ sorted: [FileItem]) {
+        sortedItems = sorted
+        items = filterItems(sorted, matching: filterText)
+    }
+
+    /// Number of items in the folder before filtering (for the status bar).
+    var totalCount: Int { sortedItems.count }
+
+    func showFilter() {
+        isFiltering = true
+        filterFocusToken += 1
+    }
+
+    func hideFilter() {
+        filterText = ""
+        isFiltering = false
+        window?.focusToken += 1
     }
 
     func reload() {

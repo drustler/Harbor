@@ -299,8 +299,8 @@ final class HarborTableView: NSTableView {
         guard let c = coordinator else { return super.keyDown(with: event) }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
         switch (event.keyCode, mods) {
-        case (36, []), (76, []):                        // Return / Enter → rename
-            c.window.controller?.renameSelection(nil)
+        case (36, []), (76, []):                        // Return / Enter → open (F2 renames)
+            c.window.controller?.openSelection(nil)
         case (49, []):                                  // Space → Quick Look
             c.window.controller?.toggleQuickLook(nil)
         case (48, []) where c.window.state.isSplit:     // Tab → other pane

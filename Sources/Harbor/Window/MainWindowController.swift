@@ -1,6 +1,7 @@
 import AppKit
 import HarborCore
 import Quartz
+import SwiftTerm
 import SwiftUI
 
 /// One Harbor window: sidebar + panes, native toolbar, and the target of menu commands.
@@ -49,6 +50,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func windowWillClose(_ notification: Notification) {
+        model.closeTerminals()
         AppModel.shared.windowWillClose(self)
     }
 
@@ -101,6 +103,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @objc func showAsList(_ sender: Any?) { model.setViewMode(.list) }
     @objc func showAsIcons(_ sender: Any?) { model.setViewMode(.icons) }
     @objc func toggleHiddenFiles(_ sender: Any?) { model.toggleHidden() }
+    @objc func showFilter(_ sender: Any?) { tab.showFilter() }
+    @objc func toggleTerminal(_ sender: Any?) { model.toggleTerminal() }
     @objc func editPath(_ sender: Any?) { model.editingPathPane = model.state.activePaneIndex }
 
     // MARK: File actions
@@ -159,10 +163,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let hasSelection = !selection.isEmpty
         if let action = item.action, Self.fileCommands.contains(action),
-           window?.firstResponder is NSText || tab.renamingURL != nil {
+           window?.firstResponder is NSText || window?.firstResponder is TerminalView || tab.renamingURL != nil {
             return false
         }
         switch item.action {
+        case #selector(toggleTerminal(_:)):
+            item.title = model.terminalPanes.contains(model.activePane.id) ? "Hide Terminal" : "Show Terminal"
+            return true
         case #selector(goBack(_:)): return model.activeTab.canGoBack
         case #selector(goForward(_:)): return model.activeTab.canGoForward
         case #selector(goToEnclosingFolder(_:)): return model.activeTab.url.path != "/"

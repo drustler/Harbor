@@ -49,9 +49,9 @@ enum MainMenu {
             item("New Folder", #selector(MainWindowController.newFolder(_:)), "n", [.command, .shift]),
             .separator(),
             item("Open", #selector(MainWindowController.openSelection(_:)), "o"),
-            item("Rename", #selector(MainWindowController.renameSelection(_:)), ""),
+            item("Rename", #selector(MainWindowController.renameSelection(_:)), fkey(NSF2FunctionKey), []),
             item("Duplicate", #selector(MainWindowController.duplicateSelection(_:)), "d", [.command, .shift]),
-            item("Get Info", #selector(MainWindowController.getInfo(_:)), "i"),
+            item("Get Info", #selector(MainWindowController.getInfo(_:)), "i", [.command, .option]),
             item("Quick Look", #selector(MainWindowController.toggleQuickLook(_:)), "y"),
             .separator(),
             item("Pin to Sidebar", #selector(MainWindowController.pinSelection(_:)), "d"),
@@ -87,6 +87,8 @@ enum MainMenu {
             item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]),
             .separator(),
             item("Edit Path…", #selector(MainWindowController.editPath(_:)), "l"),
+            item("Filter…", #selector(MainWindowController.showFilter(_:)), "i"),
+            item("Show Terminal", #selector(MainWindowController.toggleTerminal(_:)), fkey(NSF4FunctionKey), []),
         ]))
 
         var goItems = [

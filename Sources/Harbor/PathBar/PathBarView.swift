@@ -40,10 +40,9 @@ struct PathBarView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(isActive && model.state.isSplit ? Color.accentColor.opacity(0.10) : Color.clear)
-        .overlay(alignment: .bottom) {
-            if isActive && model.state.isSplit { Rectangle().fill(Color.accentColor).frame(height: 2) }
-        }
+        // With several panes, the inactive ones' path bars fade back. No colour tint.
+        .opacity(isActive || !model.state.isSplit ? 1 : 0.45)
+        .animation(.easeOut(duration: 0.12), value: isActive)
     }
 
     var crumbs: some View {

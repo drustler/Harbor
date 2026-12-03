@@ -17,9 +17,9 @@ struct PathBarView: View {
         HStack(spacing: 6) {
             if model.state.isSplit {
             Button { model.activate(pane: paneIndex); model.goBackIn(pane: paneIndex) } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(.borderless).disabled(!model.state.panes[paneIndex].activeTab.canGoBack).help("Back (⌘[)")
+                .buttonStyle(.borderless).disabled(!(model.pane(paneIndex)?.activeTab.canGoBack ?? false)).help("Back (⌘[)")
             Button { model.activate(pane: paneIndex); model.goForwardIn(pane: paneIndex) } label: { Image(systemName: "chevron.right") }
-                .buttonStyle(.borderless).disabled(!model.state.panes[paneIndex].activeTab.canGoForward).help("Forward (⌘])")
+                .buttonStyle(.borderless).disabled(!(model.pane(paneIndex)?.activeTab.canGoForward ?? false)).help("Forward (⌘])")
             }
 
             if isEditing {

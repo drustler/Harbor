@@ -95,6 +95,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @objc func previousTab(_ sender: Any?) { model.selectTab(offset: -1) }
     @objc func toggleSplit(_ sender: Any?) { model.toggleSplit() }
     @objc func switchPane(_ sender: Any?) { model.switchPane() }
+    @objc func previousPane(_ sender: Any?) { model.switchPane(offset: -1) }
+    @objc func addPane(_ sender: Any?) { model.addPane() }
+    @objc func closePane(_ sender: Any?) { model.closePane() }
     @objc func showAsList(_ sender: Any?) { model.setViewMode(.list) }
     @objc func showAsIcons(_ sender: Any?) { model.setViewMode(.icons) }
     @objc func toggleHiddenFiles(_ sender: Any?) { model.toggleHidden() }
@@ -145,8 +148,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @objc func copyToOtherPane(_ sender: Any?) { FileActions.transferToOtherPane(mode: .copy, in: model) }
     @objc func moveToOtherPane(_ sender: Any?) { FileActions.transferToOtherPane(mode: .move, in: model) }
 
+    /// Commands whose shortcuts are also text-editing keys (⌘⌫, ⌘↑, ⌘↓, Return…).
+    /// While a text field has focus they must not act on files.
+    static let fileCommands: Set<Selector> = [
+        #selector(openSelection(_:)), #selector(goToEnclosingFolder(_:)), #selector(duplicateSelection(_:)),
+        #selector(moveToTrash(_:)), #selector(renameSelection(_:)), #selector(copyToOtherPane(_:)),
+        #selector(moveToOtherPane(_:)), #selector(pinSelection(_:)),
+    ]
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let hasSelection = !selection.isEmpty
+        if let action = item.action, Self.fileCommands.contains(action),
+           window?.firstResponder is NSText || tab.renamingURL != nil {
+            return false
+        }
         switch item.action {
         case #selector(goBack(_:)): return model.activeTab.canGoBack
         case #selector(goForward(_:)): return model.activeTab.canGoForward
@@ -155,7 +170,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             return hasSelection
         case #selector(renameSelection(_:)): return selection.count == 1
         case #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)): return hasSelection && model.state.isSplit
-        case #selector(switchPane(_:)): return model.state.isSplit
+        case #selector(switchPane(_:)), #selector(previousPane(_:)), #selector(closePane(_:)): return model.state.isSplit
+        case #selector(addPane(_:)): return model.state.canAddPane
         case #selector(paste(_:)), #selector(pasteMove(_:)): return FileActions.pasteboardHasFiles
         case #selector(toggleSplit(_:)):
             item.state = model.state.isSplit ? .on : .off

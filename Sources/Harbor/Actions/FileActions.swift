@@ -35,25 +35,47 @@ enum FileActions {
     // MARK: Undo
 
     static func register(_ record: OperationRecord, name: String, in window: WindowModel) {
-        guard !record.isEmpty, let undo = window.controller?.window?.undoManager else { return }
+        guard !record.isEmpty else { return }
+        register(pending: Task { record }, name: name, in: window)
+    }
+
+    /// Registers an undo for a record that may still be being produced.
+    ///
+    /// NSUndoManager only puts an action on the redo stack if it is registered
+    /// *while* the undo runs, so the inverse is registered right away, holding
+    /// the task that will produce its record. Tasks chain, so undo/redo steps
+    /// run in order even when the user presses ⌘Z quickly.
+    private static func register(pending: Task<OperationRecord, Error>, name: String, in window: WindowModel) {
+        guard let undo = window.controller?.window?.undoManager else { return }
         undo.registerUndo(withTarget: window) { window in
-            Task { @MainActor in
+            let next = Task { @MainActor () throws -> OperationRecord in
+                let record = try await pending.value
                 do {
-                    let redo = try await ops.undo(record)
-                    register(redo, name: name, in: window)
+                    return try await ops.undo(record)
                 } catch {
                     show(error, in: window)
+                    throw error
                 }
             }
+            register(pending: next, name: name, in: window)
+            Task { @MainActor in _ = try? await next.value; window.reloadVisibleTabs() }
         }
         undo.setActionName(name)
+    }
+
+    /// Registers whatever part of a failed operation was done, then shows the error.
+    static func fail(_ error: Error, name: String, in window: WindowModel) {
+        if let partial = error as? PartialOperationError {
+            register(partial.completed, name: name, in: window)
+        }
+        show(error, in: window)
     }
 
     static func show(_ error: Error, in window: WindowModel) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "The operation couldn't be completed."
-        alert.informativeText = (error as? FileOpError)?.message ?? error.localizedDescription
+        alert.informativeText = (error as? FileOpError)?.message ?? (error as? PartialOperationError)?.message ?? error.localizedDescription
         if let w = window.controller?.window { alert.beginSheetModal(for: w) } else { alert.runModal() }
     }
 
@@ -116,7 +138,8 @@ enum FileActions {
                 tab.pendingSelection = created
                 tab.reload()
             } catch {
-                show(error, in: window)
+                fail(error, name: "Duplicate", in: window)
+                tab.reload()
             }
         }
     }
@@ -128,7 +151,7 @@ enum FileActions {
                 let record = try await ops.trash(urls)
                 register(record, name: "Move to Trash", in: window)
             } catch {
-                show(error, in: window)
+                fail(error, name: "Move to Trash", in: window)
             }
         }
     }
@@ -151,7 +174,8 @@ enum FileActions {
                 if window.progress === progress { window.progress = nil }
             }
             do {
-                let record = try await ops.transfer(urls, to: folder, mode: mode, resolver: resolver,
+                // Own engine instance: a long copy must not hold up rename, trash or undo.
+                let record = try await FileOperations().transfer(urls, to: folder, mode: mode, resolver: resolver,
                                                     progress: { p in
                                                         Task { @MainActor in
                                                             progress.completed = p.completedItems
@@ -175,7 +199,8 @@ enum FileActions {
                     }
                 }
             } catch {
-                show(error, in: window)
+                fail(error, name: mode == .copy ? "Copy" : "Move", in: window)
+                window.reloadVisibleTabs()
             }
         }
     }

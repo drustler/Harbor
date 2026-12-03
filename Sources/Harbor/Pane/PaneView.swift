@@ -2,25 +2,30 @@ import AppKit
 import HarborCore
 import SwiftUI
 
-/// One or two panes side by side with a draggable divider, plus the progress bar.
+/// 1…4 panes side by side with draggable dividers, plus the progress bar.
 struct PanesView: View {
     @Bindable var model: WindowModel
 
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geo in
-                if model.state.isSplit {
-                    let width = geo.size.width
-                    let left = (width * model.state.dividerFraction).rounded()
-                    HStack(spacing: 0) {
-                        PaneView(model: model, paneIndex: 0).frame(width: left)
-                        PaneDivider { x in model.state.setDividerFraction(Double(x / width)) }
-                        PaneView(model: model, paneIndex: 1)
+                let width = geo.size.width
+                let panes = model.state.panes
+                let widths = model.state.paneWidths
+                HStack(spacing: 0) {
+                    ForEach(Array(panes.enumerated()), id: \.element.id) { index, _ in
+                        if index > 0 {
+                            PaneDivider { x in model.state.moveDivider(index - 1, to: Double(x / width)) }
+                        }
+                        if index == panes.count - 1 {
+                            PaneView(model: model, paneIndex: index)          // last pane takes what's left
+                        } else {
+                            PaneView(model: model, paneIndex: index)
+                                .frame(width: (width * (widths.indices.contains(index) ? widths[index] : 0)).rounded())
+                        }
                     }
-                    .coordinateSpace(name: "panes")
-                } else {
-                    PaneView(model: model, paneIndex: 0)
                 }
+                .coordinateSpace(name: "panes")
             }
             if let progress = model.progress {
                 ProgressBar(progress: progress)

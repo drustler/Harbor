@@ -119,3 +119,19 @@ final class Counter: @unchecked Sendable {
     try FileManager.default.removeItem(at: dir)
     #expect(await waitFor { counter.value > before })
 }
+
+@Test func watcherIgnoresChangesDeeperDown() async throws {
+    let dir = try makeTempDir()
+    let deep = dir.appendingPathComponent("a/b", isDirectory: true)
+    try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+    let counter = Counter()
+    let watcher = DirectoryWatcher(url: dir) { counter.bump() }
+    watcher.start()
+    defer { watcher.stop() }
+    try await Task.sleep(for: .milliseconds(300))
+    try Data().write(to: deep.appendingPathComponent("noise.txt"))
+    try await Task.sleep(for: .milliseconds(800))
+    #expect(counter.value == 0)
+    try Data().write(to: dir.appendingPathComponent("shown.txt"))
+    #expect(await waitFor { counter.value >= 1 })
+}

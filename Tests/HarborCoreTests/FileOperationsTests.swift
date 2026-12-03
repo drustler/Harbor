@@ -216,6 +216,91 @@ struct FileOperationsTests {
         #expect(exists(a))
     }
 
+    // MARK: Review fixes
+
+    func unreadable(_ name: String, in folder: URL, text: String = "secret") throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try write(text, url)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        return url
+    }
+
+    @Test func failedReplacePutsExistingBack() async throws {
+        try write("old", dst.appendingPathComponent("a.txt"))
+        let source = try unreadable("a.txt", in: src)
+        await #expect(throws: (any Error).self) {
+            _ = try await ops.transfer([source], to: dst, mode: .copy, resolver: ScriptedResolver([(.replace, false)]))
+        }
+        #expect(try read(dst.appendingPathComponent("a.txt")) == "old")
+        #expect(try fm.contentsOfDirectory(atPath: dst.path) == ["a.txt"])   // no half-copied leftovers
+        #expect(try trashContents().filter { !$0.hasPrefix(".") }.allSatisfy { !$0.hasSuffix("a.txt") })
+    }
+
+    @Test func errorMidTransferKeepsWhatWasDone() async throws {
+        try write("a", src.appendingPathComponent("a.txt"))
+        let bad = try unreadable("b.txt", in: src)
+        do {
+            _ = try await ops.transfer([src.appendingPathComponent("a.txt"), bad], to: dst, mode: .copy, resolver: noConflicts)
+            Issue.record("expected an error")
+        } catch let e as PartialOperationError {
+            #expect(e.completed.steps == [.created(dst.appendingPathComponent("a.txt"))])
+            if case .failed = e.underlying {} else { Issue.record("wrong underlying error \(e.underlying)") }
+        }
+        #expect(try fm.contentsOfDirectory(atPath: dst.path) == ["a.txt"])
+    }
+
+    @Test func replaceRefusesToTrashTheSourcesOwnFolder() async throws {
+        let outer = dst.appendingPathComponent("b")
+        let inner = outer.appendingPathComponent("b")
+        try write("keep", inner.appendingPathComponent("file.txt"))
+        await #expect(throws: FileOpError.cannotReplaceSource) {
+            _ = try await ops.transfer([inner], to: dst, mode: .move, resolver: ScriptedResolver([(.replace, false)]))
+        }
+        #expect(try read(inner.appendingPathComponent("file.txt")) == "keep")
+        #expect(try trashContents().isEmpty)
+    }
+
+    @Test func sameFolderCheckIgnoresCase() async throws {
+        let folder = dst.appendingPathComponent("Folder")
+        try write("a", folder.appendingPathComponent("a.txt"))
+        let otherCase = dst.appendingPathComponent("folder")
+        let resolver = ScriptedResolver([])
+        _ = try await ops.transfer([folder.appendingPathComponent("a.txt")], to: otherCase, mode: .copy, resolver: resolver)
+        #expect(resolver.callCount == 0)
+        #expect(Set(try fm.contentsOfDirectory(atPath: folder.path)) == ["a.txt", "a copy.txt"])
+    }
+
+    @Test func symlinkToFolderIsNotMerged() async throws {
+        let real = root.appendingPathComponent("Work/proj")
+        try write("precious", real.appendingPathComponent("x.txt"))
+        try fm.createSymbolicLink(at: src.appendingPathComponent("proj"), withDestinationURL: real)
+        try fm.createDirectory(at: dst.appendingPathComponent("proj"), withIntermediateDirectories: true)
+        let resolver = ScriptedResolver([(.merge, false)])
+        _ = try await ops.transfer([src.appendingPathComponent("proj")], to: dst, mode: .move, resolver: resolver)
+        #expect(resolver.calls.first?.bothDirectories == false)
+        #expect(try read(real.appendingPathComponent("x.txt")) == "precious")         // target untouched
+        #expect(!exists(dst.appendingPathComponent("proj/x.txt")))
+    }
+
+    @Test func linkCanBeCopiedIntoItsTargetsSubfolder() async throws {
+        let real = root.appendingPathComponent("Real")
+        try fm.createDirectory(at: real.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: src.appendingPathComponent("link"), withDestinationURL: real)
+        _ = try await ops.transfer([src.appendingPathComponent("link")], to: real.appendingPathComponent("sub"),
+                                   mode: .copy, resolver: noConflicts)
+        #expect((try? fm.destinationOfSymbolicLink(atPath: real.appendingPathComponent("sub/link").path)) != nil)
+    }
+
+    @Test func trashKeepsPartialRecordOnError() async throws {
+        try write("a", src.appendingPathComponent("a.txt"))
+        do {
+            _ = try await ops.trash([src.appendingPathComponent("a.txt"), src.appendingPathComponent("missing.txt")])
+            Issue.record("expected an error")
+        } catch let e as PartialOperationError {
+            #expect(e.completed.steps.count == 1)
+        }
+    }
+
     @Test func dragModeByVolume() throws {
         #expect(defaultDragMode(sources: [src], destination: dst) == .move)
         #expect(defaultDragMode(sources: [src], destination: URL(fileURLWithPath: "/dev")) == .copy)

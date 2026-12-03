@@ -29,7 +29,7 @@ enum ContextMenus {
         if let single, single.isBrowsable {
             entries.append(MenuEntry(title: "Open in New Tab", systemImage: "plus.square.on.square") { window.openItem(single, inNewTab: true) })
             if let other = window.otherPaneIndex {
-                entries.append(MenuEntry(title: "Open in Other Pane", systemImage: "rectangle.split.2x1") {
+                entries.append(MenuEntry(title: "Open in \(window.otherPaneTitle ?? "Other") Pane", systemImage: "rectangle.split.2x1") {
                     window.open(single.url.resolvingSymlinksInPath(), pane: other)
                 })
             }
@@ -61,8 +61,9 @@ enum ContextMenus {
         }
         if window.state.isSplit {
             entries.append(.separator)
-            entries.append(MenuEntry(title: "Copy to Other Pane (F5)") { FileActions.transferToOtherPane(mode: .copy, in: window) })
-            entries.append(MenuEntry(title: "Move to Other Pane (F6)") { FileActions.transferToOtherPane(mode: .move, in: window) })
+            let name = window.otherPaneTitle ?? "Other"
+            entries.append(MenuEntry(title: "Copy to \(name) Pane (F5)") { FileActions.transferToOtherPane(mode: .copy, in: window) })
+            entries.append(MenuEntry(title: "Move to \(name) Pane (F6)") { FileActions.transferToOtherPane(mode: .move, in: window) })
         }
         return entries
     }

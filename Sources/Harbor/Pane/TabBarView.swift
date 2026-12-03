@@ -9,7 +9,11 @@ struct TabBarView: View {
     let paneIndex: Int
 
     var body: some View {
-        let pane = model.state.panes[paneIndex]
+        // The pane can be gone for one render after it closes; draw nothing then.
+        if let pane = model.pane(paneIndex) { bar(pane) }
+    }
+
+    func bar(_ pane: PaneState) -> some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
@@ -18,6 +22,7 @@ struct TabBarView: View {
                                   isActive: tab.id == pane.activeTabID,
                                   canClose: pane.tabs.count > 1 || model.state.isSplit,
                                   select: {
+                                      guard model.pane(paneIndex) != nil else { return }
                                       model.state.panes[paneIndex].activeTabID = tab.id
                                       model.activate(pane: paneIndex)
                                   },
@@ -25,7 +30,7 @@ struct TabBarView: View {
                         .draggable(tab.id.uuidString)
                         .dropDestination(for: String.self) { ids, _ in
                             guard let id = ids.first.flatMap(UUID.init(uuidString:)),
-                                  let from = model.state.panes[paneIndex].tabs.firstIndex(where: { $0.id == id }) else { return false }
+                                  let from = model.pane(paneIndex)?.tabs.firstIndex(where: { $0.id == id }) else { return false }
                             model.state.panes[paneIndex].moveTab(from: from, to: index)
                             return true
                         }
@@ -41,7 +46,28 @@ struct TabBarView: View {
             }
             .buttonStyle(.borderless)
             .help("New Tab (⌘T)")
-            .padding(.trailing, 6)
+            if model.state.canAddPane {
+                Button {
+                    model.activate(pane: paneIndex)
+                    model.addPane()
+                } label: {
+                    Image(systemName: "rectangle.split.2x1").frame(width: 22, height: 22)
+                }
+                .buttonStyle(.borderless)
+                .help("Open Another Pane to the Right (⌥⌘\\)")
+                .accessibilityLabel("Add Pane")
+            }
+            if model.state.isSplit {
+                Button {
+                    model.closePane(paneIndex)
+                } label: {
+                    Image(systemName: "xmark.rectangle").frame(width: 22, height: 22)
+                }
+                .buttonStyle(.borderless)
+                .help("Close This Pane (⇧⌘\\)")
+                .accessibilityLabel("Close Pane")
+            }
+            Spacer().frame(width: 6)
         }
         .frame(height: 30)
         .background(Color(nsColor: .windowBackgroundColor))

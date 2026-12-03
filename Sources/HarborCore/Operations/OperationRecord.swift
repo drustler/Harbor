@@ -40,6 +40,8 @@ public enum FileOpError: Error, Equatable, Sendable {
     case invalidName(FileNameProblem)
     case nameTaken
     case destinationInsideSource
+    /// Replace would trash the item being copied/moved, or a folder that contains it.
+    case cannotReplaceSource
     case failed(path: String, reason: String)
 
     public var message: String {
@@ -47,6 +49,7 @@ public enum FileOpError: Error, Equatable, Sendable {
         case .invalidName(let problem): problem.message
         case .nameTaken: "An item with that name already exists."
         case .destinationInsideSource: "A folder can't be copied or moved into itself."
+        case .cannotReplaceSource: "That item can't be replaced because it contains what you're copying or moving."
         case .failed(let path, let reason): "“\((path as NSString).lastPathComponent)”: \(reason)"
         }
     }
@@ -59,4 +62,15 @@ public func defaultDragMode(sources: [URL], destination: URL) -> TransferMode {
     }
     guard let dest = volume(destination) else { return .copy }
     return sources.allSatisfy { volume($0) == dest } ? .move : .copy
+}
+
+/// An operation failed after doing part of its work. `completed` holds what was done,
+/// so it can still be undone.
+public struct PartialOperationError: Error, Sendable {
+    public let underlying: FileOpError
+    public let completed: OperationRecord
+    public init(underlying: FileOpError, completed: OperationRecord) {
+        self.underlying = underlying; self.completed = completed
+    }
+    public var message: String { underlying.message }
 }

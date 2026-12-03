@@ -86,7 +86,7 @@ struct PathField: View {
             finish()
         case .file(let url):
             model.open(url.deletingLastPathComponent(), pane: paneIndex)
-            model.tabModel(model.state.panes[paneIndex].activeTabID).pendingSelection = [url]
+            model.pane(paneIndex).map { model.tabModel($0.activeTabID) }?.pendingSelection = [url]
             finish()
         case .invalid:
             NSSound.beep()

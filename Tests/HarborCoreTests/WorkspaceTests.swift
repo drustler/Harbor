@@ -72,10 +72,69 @@ func u(_ p: String) -> URL { URL(fileURLWithPath: p, isDirectory: true) }
     #expect(w.panes.count == 1); #expect(w.activePaneIndex == 0)
 }
 
-@Test func dividerClamped() {
+@Test func addAndClosePanesUpToFour() {
     var w = WindowState(url: u("/A"), settings: AppSettings())
-    w.setDividerFraction(0.05); #expect(w.dividerFraction == 0.2)
-    w.setDividerFraction(0.95); #expect(w.dividerFraction == 0.8)
+    #expect(!w.isSplit); #expect(w.paneWidths == [1])
+    let a1 = w.addPane(); #expect(a1); #expect(w.panes.count == 2); #expect(w.activePaneIndex == 1)
+    w.activePaneIndex = 0
+    let a2 = w.addPane(); #expect(a2); #expect(w.panes.count == 3)
+    #expect(w.activePaneIndex == 1)                       // new pane sits right of the active one
+    let a3 = w.addPane(); #expect(a3); #expect(w.panes.count == 4)
+    let a4 = w.addPane(); #expect(!a4); #expect(w.panes.count == WindowState.maxPanes)
+    #expect(w.paneWidths.count == 4); #expect(abs(w.paneWidths.reduce(0, +) - 1) < 1e-9)
+    #expect(Set(w.panes.map(\.id)).count == 4)
+    w.activePaneIndex = 3
+    let c1 = w.closePane(3); #expect(c1); #expect(w.panes.count == 3); #expect(w.activePaneIndex == 2)
+    w.activePaneIndex = 2
+    let c2 = w.closePane(0); #expect(c2); #expect(w.activePaneIndex == 1)  // follows the same pane
+    let c3 = w.closePane(0); #expect(c3); #expect(w.panes.count == 1)
+    let c4 = w.closePane(0); #expect(!c4); #expect(w.panes.count == 1)
+    #expect(w.paneWidths == [1])
+}
+
+@Test func switchAndOtherPaneCycleThroughPanes() {
+    var w = WindowState(url: u("/A"), settings: AppSettings())
+    #expect(w.otherPaneIndex == nil)
+    _ = w.addPane(); _ = w.addPane()
+    w.activePaneIndex = 0
+    #expect(w.otherPaneIndex == 1)
+    w.switchPane(); #expect(w.activePaneIndex == 1)
+    w.switchPane(); w.switchPane(); #expect(w.activePaneIndex == 0)
+    w.switchPane(offset: -1); #expect(w.activePaneIndex == 2)
+    #expect(w.otherPaneIndex == 0)
+}
+
+@Test func toggleSplitFromThreePanesKeepsActive() {
+    var w = WindowState(url: u("/A"), settings: AppSettings())
+    _ = w.addPane(); _ = w.addPane()
+    let keep = w.panes[1].id
+    w.activePaneIndex = 1
+    w.toggleSplit()
+    #expect(w.panes.map(\.id) == [keep]); #expect(w.activePaneIndex == 0)
+}
+
+@Test func dividerMovesAndClamps() {
+    var w = WindowState(url: u("/A"), settings: AppSettings())
+    _ = w.addPane(); _ = w.addPane()                      // thirds
+    w.moveDivider(0, to: 0.5)
+    #expect(abs(w.paneWidths[0] - 0.5) < 1e-9); #expect(abs(w.paneWidths[1] - 1.0/6) < 1e-9)
+    w.moveDivider(0, to: 0.99)                             // can't squash pane 1 below the minimum
+    #expect(abs(w.paneWidths[1] - WindowState.minPaneWidth) < 1e-9)
+    w.moveDivider(1, to: 0.0)
+    #expect(w.paneWidths.allSatisfy { $0 >= WindowState.minPaneWidth - 1e-9 })
+    #expect(abs(w.paneWidths.reduce(0, +) - 1) < 1e-9)
+}
+
+@Test func decodesOldTwoPaneSession() throws {
+    var w = WindowState(url: u("/A"), settings: AppSettings())
+    _ = w.addPane()
+    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(w)) as! [String: Any]
+    json["paneWidths"] = nil
+    json["dividerFraction"] = 0.3
+    json["panes"] = (json["panes"] as! [[String: Any]]).map { var p = $0; p["id"] = nil; return p }
+    let old = try JSONDecoder().decode(WindowState.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(old.panes.count == 2); #expect(old.paneWidths == [0.3, 0.7])
+    #expect(old.panes[0].id != old.panes[1].id)
 }
 
 @Test func newWindowFollowsSettings() {

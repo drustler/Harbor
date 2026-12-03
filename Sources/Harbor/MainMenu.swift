@@ -81,6 +81,8 @@ enum MainMenu {
             item("as Icons", #selector(MainWindowController.showAsIcons(_:)), "2", [.command, .control]),
             .separator(),
             item("Split View", #selector(MainWindowController.toggleSplit(_:)), "\\"),
+            item("Add Pane", #selector(MainWindowController.addPane(_:)), "\\", [.command, .option]),
+            item("Close Pane", #selector(MainWindowController.closePane(_:)), "\\", [.command, .shift]),
             item("Show Hidden Files", #selector(MainWindowController.toggleHiddenFiles(_:)), ".", [.command, .shift]),
             item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]),
             .separator(),
@@ -107,10 +109,11 @@ enum MainMenu {
             .separator(),
             item("Show Next Tab", #selector(MainWindowController.nextTab(_:)), "\t", [.control]),
             item("Show Previous Tab", #selector(MainWindowController.previousTab(_:)), "\t", [.control, .shift]),
-            item("Switch Pane", #selector(MainWindowController.switchPane(_:)), ""),
+            item("Next Pane", #selector(MainWindowController.switchPane(_:)), ""),
+            item("Previous Pane", #selector(MainWindowController.previousPane(_:)), ""),
             .separator(),
-            item("Copy to Other Pane", #selector(MainWindowController.copyToOtherPane(_:)), fkey(NSF5FunctionKey), []),
-            item("Move to Other Pane", #selector(MainWindowController.moveToOtherPane(_:)), fkey(NSF6FunctionKey), []),
+            item("Copy to Next Pane", #selector(MainWindowController.copyToOtherPane(_:)), fkey(NSF5FunctionKey), []),
+            item("Move to Next Pane", #selector(MainWindowController.moveToOtherPane(_:)), fkey(NSF6FunctionKey), []),
         ])
         main.addItem(windowMenu)
         NSApp.windowsMenu = windowMenu.submenu

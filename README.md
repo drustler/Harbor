@@ -1,34 +1,73 @@
 # Harbor
 
-A Finder-style file manager for macOS 26 with split panes, tabs, an editable path bar,
-New File from templates, and grouped pinned folders.
+Harbor is the file manager I use on my Mac. It works like Finder and adds a few things I
+wanted for daily use. It's a work in progress and I've only tested it on macOS 26.
 
-## Build and run
+![Harbor with two panes: a list view of a Projects folder and an icon view of a Design folder](docs/images/harbor.png)
+
+## Features
+
+- Split view with up to four panes, each with its own tabs. One pane by default.
+- A path bar you can click to type or paste a path (⌘L). Tab completes folder names.
+- Copy paths as plain paths, `~/…` paths or shell-quoted paths.
+- New File from the toolbar or the right-click menu, with your own templates.
+- Pinned folders in named groups, with custom icons and colours. ⌘1 to ⌘9 open the first nine.
+
+Harbor is written in Swift (AppKit and SwiftUI) and builds with Swift Package Manager.
+You don't need Xcode.
+
+### How it treats your files
+
+Delete moves items to the Trash. Replace moves the old item to the Trash before copying
+the new one in. ⌘Z undoes rename, move, copy, trash and new file. Expect bugs anyway and
+keep backups.
+
+## Install from the disk image
+
+1. Download `Harbor-<version>.dmg` from the Releases page, open it, and drag Harbor onto
+   **Applications**.
+2. Harbor isn't notarized by Apple, so the first launch is blocked. Open
+   **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to
+   the Harbor message. You can also right-click Harbor in Applications and choose Open.
+
+## Build it yourself
+
+Needs macOS 26 and Swift 6.2 or later (the Command Line Tools are enough).
 
 ```bash
-scripts/make-signing-cert.sh   # once: creates the private "Harbor Local Signing" certificate
+scripts/make-signing-cert.sh   # once: creates a private "Harbor Local Signing" certificate
 scripts/build-app.sh           # builds and signs build/Harbor.app
 open build/Harbor.app
+scripts/make-dmg.sh            # optional: builds build/Harbor-<version>.dmg
 ```
 
-To install, copy `build/Harbor.app` into `/Applications`.
-
-If `build-app.sh` warns that it signed **ad-hoc**, run `scripts/finish-signing-setup.sh`
-once yourself in Terminal (it asks for your Mac password) and rebuild. A stable signature
-means macOS remembers Harbor's folder permissions across rebuilds.
+The local certificate gives every build the same identity, so macOS remembers Harbor's
+folder permissions across rebuilds. If `build-app.sh` warns that it signed **ad-hoc**, run
+`scripts/finish-signing-setup.sh` once yourself in Terminal (it asks for your Mac password)
+and rebuild.
 
 Run the tests with `scripts/test.sh` (plain `swift test` can't find the test library
 without Xcode).
 
+## Status and known limits
+
+- Cancel stops a copy between items. It can't stop a single large folder half-way.
+- Progress counts items, not bytes.
+- Arrow keys in the icon view estimate the row width.
+- No search, tags, column or gallery view, network browsing or archives yet.
+
 ## Using it
 
-- **Split view:** ⌘\ or the toolbar button. Tab switches the active pane. F5 copies the
-  selection to the other pane, F6 moves it. Drag between panes works too (⌥ forces copy).
+- **Split view (optional):** windows start with one pane. ⌘\ or the toolbar button splits
+  in two and back. Up to four panes: the split icon in a pane's tab bar (or ⌥⌘\) adds one to
+  its right, the ⊠ icon (or ⇧⌘\) closes it, and dividers can be dragged. Tab / ⇧Tab move between
+  panes. F5 copies the selection to the next pane, F6 moves it (the menus name the target
+  folder). Drag between panes works too (⌥ forces copy).
 - **Paths:** click empty space in the path bar or press ⌘L, then type or paste a path
   (`~`, relative paths and Tab completion work). The ⧉ button copies the folder's path;
   right-click a file for Copy Path, Copy Path as ~/…, or Copy as Shell-Quoted Path.
 - **New File:** toolbar New File menu, right-click empty space, or ⌥⌘N for the default type
-  (set in Settings). The new file goes straight into rename.
+  (you can change it in Settings). The new file goes straight into rename.
 - **Pins:** drag a folder to the sidebar, right-click → Pin to Sidebar, or ⌘D. Right-click a
   pin to rename it or change its icon and colour. The first nine pins open with ⌘1…⌘9.
 - **Safety:** delete always moves to the Trash. Replace on a name conflict moves the old item
@@ -45,9 +84,10 @@ opens it.
 | Action | Keys |
 |---|---|
 | Split view on/off | ⌘\ |
+| Add pane / close pane | ⌥⌘\ / ⇧⌘\ |
 | New tab / close tab | ⌘T / ⌘W |
 | Next / previous tab | ⌃Tab / ⌃⇧Tab |
-| Switch pane | Tab |
+| Next / previous pane | Tab / ⇧Tab |
 | Edit path | ⌘L |
 | Copy path of selection | ⌥⌘C |
 | New file (default type) / new folder | ⌥⌘N / ⇧⌘N |
@@ -55,7 +95,7 @@ opens it.
 | Open pin 1…9 | ⌘1…⌘9 |
 | List / icon view | ⌃⌘1 / ⌃⌘2 |
 | Show hidden files | ⇧⌘. |
-| Copy / move to other pane | F5 / F6 |
+| Copy / move to next pane | F5 / F6 |
 | Move to Trash | ⌘⌫ |
 | Open / enclosing folder | ⌘O or ⌘↓ / ⌘↑ |
 | Back / forward | ⌘[ / ⌘] |
@@ -77,3 +117,7 @@ Pins, settings and open windows are saved in `~/Library/Application Support/Harb
 ## Removing the certificate
 
 Keychain Access › login › My Certificates › "Harbor Local Signing" › Delete.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

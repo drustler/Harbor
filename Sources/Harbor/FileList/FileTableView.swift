@@ -72,7 +72,9 @@ struct FileTableView: NSViewRepresentable {
         }
 
         let items = tab.items
-        if c.items != items {
+        // Don't swap rows under an inline rename (a watcher reload could shift them).
+        let renamingHere = c.editingURL != nil && c.folder == tab.loadedURL
+        if c.items != items && !renamingHere {
             let scrolledToTop = c.items.isEmpty || c.folder != tab.loadedURL
             c.items = items
             c.folder = tab.loadedURL
@@ -180,10 +182,14 @@ struct FileTableView: NSViewRepresentable {
 
         // MARK: Rename
 
+        /// The item being renamed inline, fixed when editing starts.
+        var editingURL: URL?
+
         func beginRenameIfNeeded() {
             guard let table, let url = tab.renamingURL, renamingRow == nil,
                   let row = items.firstIndex(where: { $0.url == url }) else { return }
             renamingRow = row
+            editingURL = url
             table.selectRowIndexes([row], byExtendingSelection: false)
             table.scrollRowToVisible(row)
             DispatchQueue.main.async { [weak self] in
@@ -200,11 +206,19 @@ struct FileTableView: NSViewRepresentable {
 
         func controlTextDidEndEditing(_ obj: Notification) {
             guard let field = obj.object as? NSTextField, let table else { return }
-            let row = table.row(for: field)
+            // Rename the item editing started on, not whatever is in that row now.
+            let url = editingURL
             renamingRow = nil
+            editingURL = nil
             tab.renamingURL = nil
-            guard items.indices.contains(row) else { return }
-            let item = items[row]
+            defer {
+                if items != tab.items {        // catch up on reloads held back while editing
+                    items = tab.items
+                    table.reloadData()
+                    syncSelection()
+                }
+            }
+            guard let url, let item = items.first(where: { $0.url == url }) else { return }
             let movement = obj.userInfo?["NSTextMovement"] as? Int
             let newName = field.stringValue
             if movement == NSTextMovement.cancel.rawValue || newName == item.name {
@@ -291,6 +305,8 @@ final class HarborTableView: NSTableView {
             c.window.controller?.toggleQuickLook(nil)
         case (48, []) where c.window.state.isSplit:     // Tab → other pane
             c.window.switchPane()
+        case (48, [.shift]) where c.window.state.isSplit: // ⇧Tab → previous pane
+            c.window.switchPane(offset: -1)
         default:
             super.keyDown(with: event)
         }

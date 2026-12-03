@@ -115,7 +115,7 @@ struct SidebarView: View {
     @ViewBuilder func pinMenu(_ pin: Pin) -> some View {
         Button("Open in New Tab") { SidebarActions.open(pin, in: window, newTab: true) }
         if let other = window.otherPaneIndex {
-            Button("Open in Other Pane") {
+            Button("Open in \(window.otherPaneTitle ?? "Other") Pane") {
                 if case .available(let url) = pins.resolve(pin) { window.open(url, pane: other) }
             }
         }

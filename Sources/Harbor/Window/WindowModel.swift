@@ -36,8 +36,15 @@ final class WindowModel {
     var activeTab: TabState { activePane.activeTab }
     var activeTabModel: TabModel { tabModel(activeTab.id) }
 
-    var otherPaneIndex: Int? { state.isSplit ? 1 - state.activePaneIndex : nil }
+    /// The pane at `index`, or nil if it has closed.
+    func pane(_ index: Int) -> PaneState? { state.panes.indices.contains(index) ? state.panes[index] : nil }
+
+    var otherPaneIndex: Int? { state.otherPaneIndex }
     var otherPaneFolder: URL? { otherPaneIndex.map { state.panes[$0].activeTab.url } }
+    /// "“Downloads”" — names the pane F5/F6 target, since with 3+ panes "other" is ambiguous.
+    var otherPaneTitle: String? {
+        otherPaneFolder.map { "“\(FileManager.default.displayName(atPath: $0.path))”" }
+    }
 
     func paneIndex(ofTab id: UUID) -> Int? {
         state.panes.firstIndex { $0.tabs.contains { $0.id == id } }
@@ -147,8 +154,18 @@ final class WindowModel {
         focusToken += 1
     }
 
-    func switchPane() {
-        state.switchPane()
+    func switchPane(offset: Int = 1) {
+        state.switchPane(offset: offset)
+        focusToken += 1
+    }
+
+    func addPane() {
+        if state.addPane() { focusToken += 1 } else { NSSound.beep() }
+    }
+
+    func closePane(_ index: Int? = nil) {
+        if editingPathPane != nil { editingPathPane = nil }
+        state.closePane(index ?? state.activePaneIndex)
         focusToken += 1
     }
 
@@ -162,6 +179,10 @@ final class WindowModel {
     }
 
     func toggleHidden() { state.showHidden.toggle() }
+
+    func reloadVisibleTabs() {
+        for pane in state.panes { tabModel(pane.activeTabID).reload() }
+    }
 }
 
 /// Progress of a running copy/move, with a way to cancel it.

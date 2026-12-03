@@ -104,7 +104,8 @@ struct FileGridView: View {
         let items = tab.items
         guard !items.isEmpty else { return }
         let current = items.firstIndex { tab.selection.contains($0.url) }
-        let width = (window.controller?.window?.frame.width ?? 900) / (window.state.isSplit ? 2 : 1) - 200
+        let share = window.state.paneWidths.indices.contains(paneIndex) ? window.state.paneWidths[paneIndex] : 1
+        let width = ((window.controller?.window?.frame.width ?? 900) - 200) * share
         let perRow = max(1, Int(width / (iconSize + 44)))
         var next = current ?? -1
         switch key {

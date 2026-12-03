@@ -38,13 +38,17 @@ final class TabModel {
     func load(_ url: URL, showHidden: Bool, sort: HarborCore.SortOrder, force: Bool = false) {
         let changedFolder = loadedURL?.standardizedFileURL != url.standardizedFileURL
         let changedHidden = showHidden != self.showHidden
+        let changedSort = sort != self.sort
         self.sort = sort
         self.showHidden = showHidden
         guard force || changedFolder || changedHidden || loadedURL == nil else {
-            items = sortItems(rawItems, by: sort)
+            // Window state changes for many reasons (divider drags, other panes);
+            // only re-sort when the sort itself changed.
+            if changedSort { items = sortItems(rawItems, by: sort) }
             return
         }
         if changedFolder {
+            error = nil
             selection = []
             renamingURL = nil
             rawItems = []

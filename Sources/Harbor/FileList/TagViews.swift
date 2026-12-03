@@ -17,6 +17,18 @@ extension TagColor {
     }
 }
 
+extension GitFileStatus {
+    /// Name colors like code editors use: changed orange, new green, conflicts red, ignored dimmed.
+    var nsColor: NSColor {
+        switch self {
+        case .ignored: .tertiaryLabelColor
+        case .untracked, .added: .systemGreen
+        case .modified: .systemOrange
+        case .conflicted: .systemRed
+        }
+    }
+}
+
 extension FileItem {
     /// Colors to show as dots, like Finder: colored tags only, at most three.
     var dotColors: [TagColor] {

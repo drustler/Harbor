@@ -28,6 +28,9 @@ final class TabModel {
     /// Showing a sidebar tag's Spotlight results, not a folder.
     var isSearchResults: Bool { loadedURL?.isSearchResults == true }
     private(set) var isLoading = false
+    /// Branch and file statuses when the folder is inside a Git repository (read-only).
+    private(set) var git: GitSnapshot?
+    @ObservationIgnored private var gitTask: Task<Void, Never>?
     var selection: Set<URL> = []
     /// Item whose name is being edited inline.
     var renamingURL: URL?
@@ -63,6 +66,8 @@ final class TabModel {
             return
         }
         if changedFolder {
+            git = nil
+            gitTask?.cancel()
             error = nil
             remoteError = nil
             selection = []
@@ -84,6 +89,7 @@ final class TabModel {
                 let listed = try await DirectoryLister().list(url, showHidden: showHidden)
                 guard let self, !Task.isCancelled, self.loadedURL == url else { return }
                 self.apply(listed)
+                self.refreshGit(url)
             } catch {
                 guard let self, !Task.isCancelled, self.loadedURL == url else { return }
                 self.isLoading = false
@@ -138,6 +144,20 @@ final class TabModel {
                 self.error = (error as? ListingError) ?? .other(error.localizedDescription)
             }
         }
+    }
+
+    /// Re-reads `git status` after each listing (and so after every change the watcher sees).
+    private func refreshGit(_ url: URL) {
+        gitTask?.cancel()
+        gitTask = Task { [weak self] in
+            let snapshot = await GitSnapshot.read(for: url)
+            guard let self, !Task.isCancelled, self.loadedURL == url, self.git != snapshot else { return }
+            self.git = snapshot
+        }
+    }
+
+    func gitStatus(_ item: FileItem) -> GitFileStatus? {
+        git?.status(of: item.url, isDirectory: item.isDirectory)
     }
 
     private func apply(_ listed: [FileItem]) {

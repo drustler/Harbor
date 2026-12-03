@@ -25,6 +25,13 @@ wanted for daily use. It's a work in progress and I've only tested it on macOS 2
   colors, folders tinted in their tag color, and a Tags section in the sidebar that lists
   every file with a tag (via Spotlight).
   Harbor uses the same tags as Finder, so they show up in both.
+- Git. Inside a repository the path bar shows the branch (with ↑/↓ for commits not yet
+  pushed or pulled), and names are colored like in code editors: changed orange, new
+  green, conflicts red, ignored dimmed. Folders take the color of what's inside. Click the
+  branch to switch branches, create one, fetch, pull or push. Pull only fast-forwards and
+  git refuses a switch that would lose changes, so nothing gets merged or overwritten
+  behind your back. Git never asks for a password here: if it needs a login, run the
+  command once in the terminal (F4).
 - A sidebar like Finder's: Recents (documents you opened in the last 30 days, via
   Spotlight), Favorites with Applications, iCloud Drive, and iCloud Photos.
 - iCloud Photos shows your Photos library in a pane, iCloud photos included. Double-click

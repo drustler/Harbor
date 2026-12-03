@@ -74,7 +74,12 @@ struct FileTableView: NSViewRepresentable {
         let items = tab.items
         // Don't swap rows under an inline rename (a watcher reload could shift them).
         let renamingHere = c.editingURL != nil && c.folder == tab.loadedURL
+        if c.git != tab.git && c.items == items && !renamingHere, let column = table.tableColumns.firstIndex(where: { $0.identifier.rawValue == "name" }) {
+            c.git = tab.git
+            table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<table.numberOfRows), columnIndexes: [column])
+        }
         if c.items != items && !renamingHere {
+            c.git = tab.git
             let scrolledToTop = c.items.isEmpty || c.folder != tab.loadedURL
             c.items = items
             c.folder = tab.loadedURL
@@ -106,6 +111,7 @@ struct FileTableView: NSViewRepresentable {
         var tab: TabModel!
         var paneIndex = 0
         var items: [FileItem] = []
+        var git: GitSnapshot?
         var folder: URL?
         var updatingFromModel = false
         var lastFocusToken = -1
@@ -131,7 +137,7 @@ struct FileTableView: NSViewRepresentable {
             let id = column.identifier
             if id.rawValue == "name" {
                 let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? NameCell) ?? NameCell(identifier: id)
-                cell.configure(item)
+                cell.configure(item, git: tab.gitStatus(item))
                 cell.textField?.delegate = self
                 return cell
             }
@@ -394,17 +400,17 @@ final class NameCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    @MainActor func configure(_ item: FileItem) {
+    @MainActor func configure(_ item: FileItem, git: GitFileStatus? = nil) {
         imageView?.image = IconCache.icon(for: item)
         imageView?.alphaValue = item.isHidden ? 0.5 : 1
         textField?.stringValue = item.name
-        textField?.textColor = item.isBrokenSymlink ? .secondaryLabelColor : .labelColor
+        textField?.textColor = item.isBrokenSymlink ? .secondaryLabelColor : (git?.nsColor ?? .labelColor)
         badge.isHidden = !item.isSymlink
         dots.colors = item.dotColors
         // No dots: the field may use the whole column (also while renaming).
         nameWidth.isActive = !item.dotColors.isEmpty
         if nameWidth.isActive { nameWidth.constant = ceil(nameField.attributedStringValue.size().width) + 6 }
-        toolTip = item.isBrokenSymlink ? "\(item.name) — the original item can't be found" : nil
+        toolTip = item.isBrokenSymlink ? "\(item.name) — the original item can't be found" : git?.label
     }
 }
 

@@ -18,7 +18,7 @@ struct FileGridView: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(tab.items) { item in
-                        GridCell(item: item, size: iconSize, isSelected: tab.selection.contains(item.url),
+                        GridCell(item: item, git: tab.gitStatus(item), size: iconSize, isSelected: tab.selection.contains(item.url),
                                  isRenaming: tab.renamingURL == item.url,
                                  commitRename: { name in commitRename(item, name) })
                             .id(item.url)
@@ -149,6 +149,7 @@ struct FileGridView: View {
 
 struct GridCell: View {
     let item: FileItem
+    var git: GitFileStatus?
     let size: Double
     let isSelected: Bool
     let isRenaming: Bool
@@ -187,14 +188,14 @@ struct GridCell: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .foregroundStyle(isSelected ? Color.white : (item.isBrokenSymlink ? Color.secondary : Color.primary))
+                    .foregroundStyle(isSelected ? Color.white : (item.isBrokenSymlink ? Color.secondary : (git.map { Color(nsColor: $0.nsColor) } ?? Color.primary)))
                     .background(RoundedRectangle(cornerRadius: 4).fill(isSelected ? Color.accentColor : .clear))
                 TagDots(colors: item.dotColors)
             }
         }
         .frame(width: size + 36)
         .contentShape(Rectangle())
-        .help(item.name)
+        .help(git.map { "\(item.name)\n\($0.label)" } ?? item.name)
         .task(id: "\(item.url.path)|\(Int(size))") {
             // Real previews only for pictures, PDFs and videos; everything else keeps its icon.
             guard let type = UTType(filenameExtension: item.url.pathExtension),

@@ -1,0 +1,161 @@
+import AppKit
+import HarborCore
+import SwiftUI
+
+/// One or two panes side by side with a draggable divider, plus the progress bar.
+struct PanesView: View {
+    @Bindable var model: WindowModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                if model.state.isSplit {
+                    let width = geo.size.width
+                    let left = (width * model.state.dividerFraction).rounded()
+                    HStack(spacing: 0) {
+                        PaneView(model: model, paneIndex: 0).frame(width: left)
+                        PaneDivider { x in model.state.setDividerFraction(Double(x / width)) }
+                        PaneView(model: model, paneIndex: 1)
+                    }
+                    .coordinateSpace(name: "panes")
+                } else {
+                    PaneView(model: model, paneIndex: 0)
+                }
+            }
+            if let progress = model.progress {
+                ProgressBar(progress: progress)
+            }
+        }
+    }
+}
+
+struct PaneDivider: View {
+    let onDrag: (CGFloat) -> Void
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .overlay(Color.clear.frame(width: 9).contentShape(Rectangle())
+                .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                .gesture(DragGesture(coordinateSpace: .named("panes")).onChanged { onDrag($0.location.x) }))
+    }
+}
+
+struct PaneView: View {
+    @Bindable var model: WindowModel
+    let paneIndex: Int
+
+    var pane: PaneState? { model.state.panes.indices.contains(paneIndex) ? model.state.panes[paneIndex] : nil }
+    var isActive: Bool { model.state.activePaneIndex == paneIndex }
+
+    var body: some View {
+        if let pane {
+            let tab = pane.activeTab
+            let tabModel = model.tabModel(tab.id)
+            VStack(spacing: 0) {
+                TabBarView(model: model, paneIndex: paneIndex)
+                PathBarView(model: model, paneIndex: paneIndex, url: tab.url, isActive: isActive)
+                Divider()
+                ZStack {
+                    switch tab.viewMode {
+                    case .list:
+                        FileTableView(window: model, tab: tabModel, paneIndex: paneIndex, sort: tab.sort)
+                    case .icons:
+                        FileGridView(window: model, tab: tabModel, paneIndex: paneIndex, iconSize: tab.iconSize)
+                    }
+                    if let error = tabModel.error {
+                        ListingErrorView(error: error)
+                    }
+                }
+                Divider()
+                StatusBar(model: model, tab: tabModel, tabState: tab)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            .simultaneousGesture(TapGesture().onEnded { model.activate(pane: paneIndex) })
+        }
+    }
+}
+
+struct StatusBar: View {
+    @Bindable var model: WindowModel
+    let tab: TabModel
+    let tabState: TabState
+
+    var body: some View {
+        HStack {
+            Text(summary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if tab.isLoading { ProgressView().controlSize(.mini) }
+            Spacer()
+            if tabState.viewMode == .icons {
+                Image(systemName: "square.grid.3x3").font(.caption2).foregroundStyle(.secondary)
+                Slider(value: Binding(get: { tabState.iconSize },
+                                      set: { size in model.updateTab(tabState.id) { $0.iconSize = size } }),
+                       in: 48...256)
+                    .controlSize(.mini)
+                    .frame(width: 110)
+                Image(systemName: "square.grid.2x2").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 24)
+    }
+
+    var summary: String {
+        let n = tab.items.count
+        let selected = tab.selection.count
+        let items = n == 1 ? "1 item" : "\(n) items"
+        return selected > 0 ? "\(selected) of \(items) selected" : items
+    }
+}
+
+struct ListingErrorView: View {
+    let error: ListingError
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: error == .permissionDenied ? "lock.fill" : "exclamationmark.triangle")
+                .font(.system(size: 34))
+                .foregroundStyle(.secondary)
+            switch error {
+            case .permissionDenied:
+                Text("Harbor can't read this folder.").font(.headline)
+                Text("macOS protects it. Give Harbor Full Disk Access to browse it.")
+                    .foregroundStyle(.secondary)
+                Button("Open Privacy Settings…") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+                }
+            case .other(let message):
+                Text("This folder couldn't be opened.").font(.headline)
+                Text(message).foregroundStyle(.secondary)
+            default:
+                Text("This folder is no longer available.").font(.headline)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
+struct ProgressBar: View {
+    let progress: OperationProgress
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(progress.title).font(.callout)
+            ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
+                .frame(maxWidth: 260)
+            Text("\(progress.completed) of \(progress.total) · \(progress.currentName)")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Spacer()
+            Button("Cancel") { progress.cancelFlag.cancel() }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(.bar)
+    }
+}

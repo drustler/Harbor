@@ -2,18 +2,29 @@ import AppKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var window: NSWindow?
-
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 650),
-                         styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                         backing: .buffered, defer: false)
-        w.title = "Harbor"
-        w.center()
-        w.makeKeyAndOrderFront(nil)
-        window = w
+        NSApp.mainMenu = MainMenu.build()
+        AppModel.shared.start()
         NSApp.activate()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        AppModel.shared.saveSession()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { AppModel.shared.newWindow() }
+        return true
+    }
+
+    @objc func newWindow(_ sender: Any?) {
+        let url = AppModel.shared.keyController?.model.activeTab.url
+        AppModel.shared.newWindow(at: url)
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        SettingsWindow.show()
+    }
 }

@@ -1,0 +1,241 @@
+import AppKit
+import HarborCore
+import Quartz
+import SwiftUI
+
+/// One Harbor window: sidebar + panes, native toolbar, and the target of menu commands.
+@MainActor
+final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
+    let model: WindowModel
+    let toolbarController: ToolbarController
+    private var quickLookURLs: [URL] = []
+
+    init(state: WindowState, index: Int) {
+        model = WindowModel(state: state)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 680),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.minSize = NSSize(width: 640, height: 360)
+        window.tabbingMode = .disallowed
+        window.isRestorable = false
+        toolbarController = ToolbarController()
+        super.init(window: window)
+        model.controller = self
+        toolbarController.controller = self
+        window.delegate = self
+
+        let split = NSSplitViewController()
+        let sidebar = NSSplitViewItem(sidebarWithViewController: NSHostingController(rootView: SidebarView(window: model)))
+        sidebar.minimumThickness = 180
+        sidebar.maximumThickness = 320
+        sidebar.canCollapse = true
+        let content = NSSplitViewItem(viewController: NSHostingController(rootView: PanesView(model: model)))
+        split.addSplitViewItem(sidebar)
+        split.addSplitViewItem(content)
+        window.contentViewController = split
+        window.setContentSize(NSSize(width: 1100, height: 680))
+
+        let toolbar = NSToolbar(identifier: "HarborToolbar")
+        toolbar.delegate = toolbarController
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
+
+        window.setFrameAutosaveName("HarborWindow-\(index)")
+        if index > 0, window.frame.origin == .zero { window.center() }
+        stateDidChange()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func windowWillClose(_ notification: Notification) {
+        AppModel.shared.windowWillClose(self)
+    }
+
+    /// Title, toolbar enablement, Quick Look contents.
+    func stateDidChange() {
+        let tab = model.activeTab
+        window?.title = tab.url.path == "/" ? "Macintosh HD" : FileManager.default.displayName(atPath: tab.url.path)
+        toolbarController.update(for: model)
+        refreshQuickLook()
+    }
+
+    // MARK: Helpers
+
+    var tab: TabModel { model.activeTabModel }
+    var selection: [URL] { tab.selectedURLs }
+    var currentFolder: URL { model.activeTab.url }
+
+    // MARK: Navigation
+
+    @objc func goBack(_ sender: Any?) { model.goBack() }
+    @objc func goForward(_ sender: Any?) { model.goForward() }
+    @objc func goToEnclosingFolder(_ sender: Any?) { model.goUp() }
+    @objc func goHome(_ sender: Any?) { model.open(AppModel.shared.home) }
+
+    @objc func openSelection(_ sender: Any?) {
+        let items = tab.selectedItems
+        guard !items.isEmpty else { NSSound.beep(); return }
+        let inNewTab = NSEvent.modifierFlags.contains(.command) && items.count == 1 && (sender as? NSMenuItem) == nil
+        for item in items { model.openItem(item, inNewTab: inNewTab) }
+    }
+
+    @objc func openPin(_ sender: Any?) {
+        guard let tag = (sender as? NSMenuItem)?.tag else { return }
+        let pins = AppModel.shared.pins.shortcutPins
+        guard pins.indices.contains(tag) else { NSSound.beep(); return }
+        SidebarActions.open(pins[tag], in: model, newTab: false)
+    }
+
+    // MARK: Tabs, panes, views
+
+    @objc func newTab(_ sender: Any?) { model.newTab() }
+    @objc func closeTab(_ sender: Any?) { model.closeTab() }
+    @objc func nextTab(_ sender: Any?) { model.selectTab(offset: 1) }
+    @objc func previousTab(_ sender: Any?) { model.selectTab(offset: -1) }
+    @objc func toggleSplit(_ sender: Any?) { model.toggleSplit() }
+    @objc func switchPane(_ sender: Any?) { model.switchPane() }
+    @objc func showAsList(_ sender: Any?) { model.setViewMode(.list) }
+    @objc func showAsIcons(_ sender: Any?) { model.setViewMode(.icons) }
+    @objc func toggleHiddenFiles(_ sender: Any?) { model.toggleHidden() }
+    @objc func editPath(_ sender: Any?) { model.editingPathPane = model.state.activePaneIndex }
+
+    // MARK: File actions
+
+    @objc func copyPath(_ sender: Any?) {
+        let urls = selection.isEmpty ? [currentFolder] : selection
+        FileActions.copyPaths(urls, format: .absolute)
+    }
+    @objc func newFileDefault(_ sender: Any?) {
+        let id = AppModel.shared.settings.defaultNewFileTemplateID
+        let template = AppModel.shared.templates.templates().first { $0.id == id } ?? .plainText
+        FileActions.newFile(template, in: model)
+    }
+    @objc func newFileFromTemplate(_ sender: Any?) {
+        guard let id = (sender as? NSMenuItem)?.representedObject as? String,
+              let template = AppModel.shared.templates.templates().first(where: { $0.id == id }) else { return }
+        FileActions.newFile(template, in: model)
+    }
+    @objc func openTemplatesFolder(_ sender: Any?) {
+        NSWorkspace.shared.open(AppModel.shared.templates.folder)
+    }
+    @objc func newFolder(_ sender: Any?) { FileActions.newFolder(in: model) }
+    @objc func renameSelection(_ sender: Any?) {
+        guard selection.count == 1 else { NSSound.beep(); return }
+        tab.renamingURL = selection[0]
+    }
+    @objc func duplicateSelection(_ sender: Any?) { FileActions.duplicate(selection, in: model) }
+    @objc func moveToTrash(_ sender: Any?) { FileActions.trash(selection, in: model) }
+    @objc func getInfo(_ sender: Any?) {
+        for item in tab.selectedItems.prefix(5) { InfoPanel.show(item.url) }
+        if tab.selectedItems.isEmpty { InfoPanel.show(currentFolder) }
+    }
+    @objc func pinSelection(_ sender: Any?) {
+        let folders = tab.selectedItems.filter(\.isBrowsable).map(\.url)
+        let targets = folders.isEmpty ? [currentFolder] : folders
+        for url in targets { try? AppModel.shared.pins.pin(url) }
+    }
+    @objc func copy(_ sender: Any?) {
+        guard !selection.isEmpty else { NSSound.beep(); return }
+        FileActions.writeToPasteboard(selection)
+    }
+    @objc func paste(_ sender: Any?) { FileActions.paste(into: currentFolder, mode: .copy, in: model) }
+    @objc func pasteMove(_ sender: Any?) { FileActions.paste(into: currentFolder, mode: .move, in: model) }
+    @objc override func selectAll(_ sender: Any?) { tab.selection = Set(tab.items.map(\.url)) }
+    @objc func copyToOtherPane(_ sender: Any?) { FileActions.transferToOtherPane(mode: .copy, in: model) }
+    @objc func moveToOtherPane(_ sender: Any?) { FileActions.transferToOtherPane(mode: .move, in: model) }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let hasSelection = !selection.isEmpty
+        switch item.action {
+        case #selector(goBack(_:)): return model.activeTab.canGoBack
+        case #selector(goForward(_:)): return model.activeTab.canGoForward
+        case #selector(goToEnclosingFolder(_:)): return model.activeTab.url.path != "/"
+        case #selector(openSelection(_:)), #selector(duplicateSelection(_:)), #selector(moveToTrash(_:)), #selector(copy(_:)):
+            return hasSelection
+        case #selector(renameSelection(_:)): return selection.count == 1
+        case #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)): return hasSelection && model.state.isSplit
+        case #selector(switchPane(_:)): return model.state.isSplit
+        case #selector(paste(_:)), #selector(pasteMove(_:)): return FileActions.pasteboardHasFiles
+        case #selector(toggleSplit(_:)):
+            item.state = model.state.isSplit ? .on : .off
+            return true
+        case #selector(toggleHiddenFiles(_:)):
+            item.state = model.state.showHidden ? .on : .off
+            return true
+        case #selector(showAsList(_:)):
+            item.state = model.activeTab.viewMode == .list ? .on : .off
+            return true
+        case #selector(showAsIcons(_:)):
+            item.state = model.activeTab.viewMode == .icons ? .on : .off
+            return true
+        case #selector(openPin(_:)):
+            let pins = AppModel.shared.pins.shortcutPins
+            if pins.indices.contains(item.tag) { item.title = pins[item.tag].displayName; return true }
+            item.title = "Pin \(item.tag + 1)"
+            return false
+        default: return true
+        }
+    }
+
+    // MARK: Quick Look
+
+    @objc func toggleQuickLook(_ sender: Any?) {
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible {
+            panel.orderOut(nil)
+        } else if !selection.isEmpty {
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func refreshQuickLook() {
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+              panel.isVisible, panel.dataSource === self else { return }
+        quickLookURLs = selection
+        panel.reloadData()
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        quickLookURLs = selection
+        panel.dataSource = self
+        panel.delegate = self
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+        panel.delegate = nil
+    }
+}
+
+extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated { quickLookURLs.count }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        MainActor.assumeIsolated { quickLookURLs[index] as NSURL }
+    }
+
+    /// Arrow keys in the Quick Look panel move the selection in the file list.
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard event.type == .keyDown else { return false }
+        return MainActor.assumeIsolated {
+            let items = tab.items
+            guard let current = items.firstIndex(where: { tab.selection.contains($0.url) }) else { return false }
+            let delta: Int
+            switch event.keyCode {
+            case 125, 124: delta = 1   // down, right
+            case 126, 123: delta = -1  // up, left
+            default: return false
+            }
+            let next = min(max(current + delta, 0), items.count - 1)
+            tab.selection = [items[next].url]
+            quickLookURLs = [items[next].url]
+            panel.reloadData()
+            return true
+        }
+    }
+}

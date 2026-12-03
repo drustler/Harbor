@@ -18,5 +18,13 @@
   <key>NSDownloadsFolderUsageDescription</key><string>Harbor shows and manages the files in your Downloads folder.</string>
   <key>NSRemovableVolumesUsageDescription</key><string>Harbor shows and manages files on external drives.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>Harbor shows and manages files on network drives.</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.local.harbor.pin</string>
+      <key>UTTypeDescription</key><string>Harbor Pinned Folder</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>

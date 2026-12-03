@@ -1,6 +1,6 @@
 # Harbor: pulling results down from servers over SSH
 
-*Design doc, 2026-12-02. Builds on the existing Harbor app (see `docs/specs/2026-12-02-file-manager-design.md`).*
+*Design doc, 2026-12-02. Builds on the existing Harbor app (see [file-manager.md](file-manager.md)).*
 
 ## Intent
 

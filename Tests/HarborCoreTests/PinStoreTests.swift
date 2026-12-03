@@ -104,4 +104,23 @@ struct PinStoreTests {
         store.removeGroup(a)
         #expect(store.groups.map(\.name) == ["Favorites"])
     }
+
+    @Test func remotePinRoundTripsAndOldFileStillLoads() throws {
+        let store = PinStore(fileURL: file, home: home)
+        let loc = RemoteLocation(host: "example-host", path: "/srv/runs")
+        let pin = try store.pin(loc.url)
+        #expect(pin.remote == loc)
+        #expect(pin.displayName == "runs")
+        #expect(store.resolve(pin) == .available(loc.url))
+        #expect(try store.pin(loc.url).id == pin.id)   // no duplicate
+        let reloaded = PinStore(fileURL: file, home: home)
+        #expect(reloaded.groups.flatMap(\.pins).contains { $0.remote == loc })
+
+        // pins.json from before server pins existed: no "remote" key.
+        let old = #"[{"id":"7C9E6679-7425-40DE-944B-E07FC1F90AE7","isCollapsed":false,"name":"Favorites","pins":[{"bookmark":"","color":"blue","displayName":"Home","id":"9C9E6679-7425-40DE-944B-E07FC1F90AE7","lastKnownPath":"/tmp","symbol":"house"}]}]"#
+        try old.write(to: file, atomically: true, encoding: .utf8)
+        let legacy = PinStore(fileURL: file, home: home)
+        #expect(legacy.groups.first?.pins.first?.displayName == "Home")
+        #expect(legacy.groups.first?.pins.first?.remote == nil)
+    }
 }

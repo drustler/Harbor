@@ -57,6 +57,9 @@ enum MainMenu {
             item("Pin to Sidebar", #selector(MainWindowController.pinSelection(_:)), "d"),
             item("Copy Path", #selector(MainWindowController.copyPath(_:)), "c", [.command, .option]),
             .separator(),
+            item("Download To…", #selector(MainWindowController.downloadTo(_:)), ""),
+            item("Update from Server…", #selector(MainWindowController.updateFromServer(_:)), "u", [.command, .shift]),
+            .separator(),
             item("Move to Trash", #selector(MainWindowController.moveToTrash(_:)), backspace),
             .separator(),
             item("Close Tab", #selector(MainWindowController.closeTab(_:)), "w"),
@@ -87,6 +90,7 @@ enum MainMenu {
             item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]),
             .separator(),
             item("Edit Path…", #selector(MainWindowController.editPath(_:)), "l"),
+            item("Refresh", #selector(MainWindowController.refresh(_:)), "r"),
             item("Filter…", #selector(MainWindowController.showFilter(_:)), "i"),
             item("Show Terminal", #selector(MainWindowController.toggleTerminal(_:)), fkey(NSF4FunctionKey), []),
         ]))
@@ -98,6 +102,7 @@ enum MainMenu {
             item("Open Selected", #selector(MainWindowController.openSelection(_:)), arrowDown),
             .separator(),
             item("Home", #selector(MainWindowController.goHome(_:)), "h", [.command, .shift]),
+            item("Connect to Server…", #selector(MainWindowController.connectToServer(_:)), "k"),
             .separator(),
         ]
         for i in 1...9 {

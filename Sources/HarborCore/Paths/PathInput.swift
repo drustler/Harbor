@@ -3,6 +3,7 @@ import Foundation
 public enum PathResolution: Equatable {
     case directory(URL)
     case file(URL)
+    case remote(RemoteLocation)
     case invalid
 }
 
@@ -55,6 +56,7 @@ public struct PathInput {
 
     public func resolve(_ text: String, relativeTo base: URL) -> PathResolution {
         guard !clean(text).isEmpty else { return .invalid }
+        if let remote = RemoteLocation.parse(clean(text)) { return .remote(remote) }
         let path = absolutePath(text, relativeTo: base)
         var isDir: ObjCBool = false
         guard fileManager.fileExists(atPath: path, isDirectory: &isDir) else { return .invalid }

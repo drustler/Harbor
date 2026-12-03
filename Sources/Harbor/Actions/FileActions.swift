@@ -23,6 +23,12 @@ enum FileActions {
         pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
     }
 
+    /// Dropped items: local files, or server items dragged out of a server pane (downloaded).
+    static func droppedURLs(from pasteboard: NSPasteboard) -> [URL]? {
+        let urls = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL])?.filter { $0.isFileURL || $0.isRemote }
+        return urls?.isEmpty == false ? urls : nil
+    }
+
     static var pasteboardHasFiles: Bool {
         NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
     }
@@ -160,6 +166,12 @@ enum FileActions {
 
     static func transfer(_ urls: [URL], to folder: URL, mode: TransferMode, in window: WindowModel) {
         guard !urls.isEmpty else { return }
+        guard !folder.isRemote else { NSSound.beep(); return }   // nothing is written to servers
+        if urls.contains(where: \.isRemote) {
+            let remote = urls.compactMap(RemoteLocation.init(url:))
+            RemoteActions.download(remote, to: folder, in: window)
+            return
+        }
         let progress = OperationProgress(title: mode == .copy ? "Copying" : "Moving")
         progress.total = urls.count
         let resolver = AlertConflictResolver(window: window)
@@ -211,9 +223,11 @@ enum FileActions {
         let alert = NSAlert()
         let count = urls.count == 1 ? "“\(urls[0].lastPathComponent)”" : "\(urls.count) items"
         let folderName = FileManager.default.displayName(atPath: destination.path)
-        alert.messageText = "\(mode == .copy ? "Copy" : "Move") \(count) to “\(folderName)”?"
+        guard !destination.isRemote else { NSSound.beep(); return }   // nothing is written to servers
+        let verb = urls.contains(where: \.isRemote) ? "Download" : (mode == .copy ? "Copy" : "Move")
+        alert.messageText = "\(verb) \(count) to “\(folderName)”?"
         alert.informativeText = destination.path
-        alert.addButton(withTitle: mode == .copy ? "Copy" : "Move")
+        alert.addButton(withTitle: verb)
         alert.addButton(withTitle: "Cancel")
         guard let w = window.controller?.window else { return }
         alert.beginSheetModal(for: w) { response in

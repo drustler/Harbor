@@ -57,7 +57,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// Title, toolbar enablement, Quick Look contents.
     func stateDidChange() {
         let tab = model.activeTab
-        window?.title = tab.url.path == "/" ? "Macintosh HD" : FileManager.default.displayName(atPath: tab.url.path)
+        window?.title = model.displayName(tab.url)
         toolbarController.update(for: model)
         refreshQuickLook()
     }
@@ -106,6 +106,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @objc func showFilter(_ sender: Any?) { tab.showFilter() }
     @objc func toggleTerminal(_ sender: Any?) { model.toggleTerminal() }
     @objc func editPath(_ sender: Any?) { model.editingPathPane = model.state.activePaneIndex }
+    @objc func refresh(_ sender: Any?) { model.refresh() }
+    @objc func connectToServer(_ sender: Any?) {
+        model.connectPrompt = true
+        model.editingPathPane = model.state.activePaneIndex
+    }
+    @objc func downloadTo(_ sender: Any?) { RemoteActions.downloadTo(in: model) }
+    /// The selected folder if Harbor downloaded it, else the folder shown.
+    var updatableFolder: URL? {
+        let selected = tab.selectedItems
+        if selected.count == 1, selected[0].isBrowsable, RemoteActions.source(of: selected[0].url) != nil { return selected[0].url }
+        return RemoteActions.source(of: currentFolder) != nil ? currentFolder : nil
+    }
+    @objc func updateFromServer(_ sender: Any?) {
+        guard let folder = updatableFolder else { NSSound.beep(); return }
+        Task { await RemoteActions.updateFromServer(folder, in: model) }
+    }
 
     // MARK: File actions
 
@@ -160,8 +176,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         #selector(moveToOtherPane(_:)), #selector(pinSelection(_:)),
     ]
 
+    /// Commands that would change the folder shown. Off on servers (Harbor never writes there).
+    static let writeCommands: Set<Selector> = [
+        #selector(newFileDefault(_:)), #selector(newFileFromTemplate(_:)), #selector(newFolder(_:)),
+        #selector(renameSelection(_:)), #selector(duplicateSelection(_:)), #selector(moveToTrash(_:)),
+        #selector(paste(_:)), #selector(pasteMove(_:)), #selector(moveToOtherPane(_:)),
+    ]
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let hasSelection = !selection.isEmpty
+        if let action = item.action, Self.writeCommands.contains(action), model.activeTab.url.isRemote {
+            return false
+        }
+        // Nothing is written to a server: no copying into a server pane either.
+        if item.action == #selector(copyToOtherPane(_:)), model.otherPaneFolder?.isRemote == true { return false }
+        if item.action == #selector(getInfo(_:)), model.activeTab.url.isRemote { return false }
+        if item.action == #selector(moveToOtherPane(_:)), model.otherPaneFolder?.isRemote == true { return false }
+        if item.action == #selector(downloadTo(_:)) { return model.activeTab.url.isRemote && hasSelection }
+        if item.action == #selector(updateFromServer(_:)) { return updatableFolder != nil }
+        if item.action == #selector(copyToOtherPane(_:)), model.activeTab.url.isRemote, model.state.isSplit, hasSelection {
+            item.title = "Download to Next Pane"
+            return true
+        }
+        if item.action == #selector(copyToOtherPane(_:)) { item.title = "Copy to Next Pane" }
         if let action = item.action, Self.fileCommands.contains(action),
            window?.firstResponder is NSText || window?.firstResponder is TerminalView || tab.renamingURL != nil {
             return false
@@ -172,7 +209,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             return true
         case #selector(goBack(_:)): return model.activeTab.canGoBack
         case #selector(goForward(_:)): return model.activeTab.canGoForward
-        case #selector(goToEnclosingFolder(_:)): return model.activeTab.url.path != "/"
+        case #selector(goToEnclosingFolder(_:)): return model.canGoUp
         case #selector(openSelection(_:)), #selector(duplicateSelection(_:)), #selector(moveToTrash(_:)), #selector(copy(_:)):
             return hasSelection
         case #selector(renameSelection(_:)): return selection.count == 1
@@ -208,21 +245,54 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible {
             panel.orderOut(nil)
         } else if !selection.isEmpty {
-            panel.makeKeyAndOrderFront(nil)
+            if selection.contains(where: \.isRemote) {
+                // Server files: fetch copies first, then preview those.
+                Task {
+                    await cacheForQuickLook(tab.selectedItems)
+                    panel.makeKeyAndOrderFront(nil)
+                }
+            } else {
+                panel.makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+
+    /// Server file → its local cache copy, once fetched.
+    private var quickLookCache: [URL: URL] = [:]
+
+    private func cacheForQuickLook(_ items: [FileItem]) async {
+        let files = items.filter { !$0.isDirectory && quickLookCache[$0.url] == nil }
+        let locations = files.compactMap { RemoteLocation(url: $0.url) }
+        guard !locations.isEmpty, let local = await RemoteActions.cache(locations, in: model) else { return }
+        for (item, url) in zip(files, local) { quickLookCache[item.url] = url }
+    }
+
+    /// What Quick Look shows for the selection: cache copies stand in for server files.
+    private var previewURLs: [URL] {
+        tab.selectedItems.compactMap { item in
+            guard item.url.isRemote else { return item.url }
+            return item.isDirectory ? nil : quickLookCache[item.url]
         }
     }
 
     func refreshQuickLook() {
         guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
               panel.isVisible, panel.dataSource === self else { return }
-        quickLookURLs = selection
+        quickLookURLs = previewURLs
         panel.reloadData()
+        if tab.selectedItems.contains(where: { $0.url.isRemote && !$0.isDirectory && quickLookCache[$0.url] == nil }) {
+            Task {
+                await cacheForQuickLook(tab.selectedItems)
+                quickLookURLs = previewURLs
+                panel.reloadData()
+            }
+        }
     }
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        quickLookURLs = selection
+        quickLookURLs = previewURLs
         panel.dataSource = self
         panel.delegate = self
     }
@@ -256,8 +326,7 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
             }
             let next = min(max(current + delta, 0), items.count - 1)
             tab.selection = [items[next].url]
-            quickLookURLs = [items[next].url]
-            panel.reloadData()
+            refreshQuickLook()
             return true
         }
     }

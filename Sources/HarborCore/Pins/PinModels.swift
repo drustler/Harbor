@@ -18,6 +18,8 @@ public struct Pin: Codable, Identifiable, Equatable, Sendable {
     /// Bookmark data so renamed/moved folders are followed. Empty if it couldn't be made.
     public var bookmark: Data
     public var lastKnownPath: String
+    /// Set for a server folder: then `bookmark` is empty and `lastKnownPath` is `host:/path`.
+    public var remote: RemoteLocation? = nil
 }
 
 public struct PinGroup: Codable, Identifiable, Equatable, Sendable {

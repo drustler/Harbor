@@ -41,6 +41,11 @@ public struct TabState: Codable, Identifiable, Equatable, Sendable {
         url = newURL
     }
 
+    /// Same place under its real name (a server's `~` once resolved): no history entry.
+    public mutating func replaceURL(_ newURL: URL) {
+        url = newURL
+    }
+
     public mutating func goBack() -> Bool {
         guard let previous = back.popLast() else { return false }
         forward.append(url)
@@ -57,6 +62,7 @@ public struct TabState: Codable, Identifiable, Equatable, Sendable {
 
     /// If this tab's folder is gone, move to the closest folder above it that exists.
     public mutating func repairIfMissing(fileManager: FileManager = .default) {
+        guard !url.isRemote else { return }   // can't check a server without connecting
         let nearest = nearestExistingAncestor(of: url, fileManager: fileManager)
         if nearest.standardizedFileURL.path != url.standardizedFileURL.path {
             url = nearest

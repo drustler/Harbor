@@ -18,6 +18,9 @@ wanted for daily use. It's a work in progress and I've only tested it on macOS 2
 - Return opens, F2 renames. In Finder, Return starts renaming and opening needs ⌘↓.
 - A filter bar. ⌘I narrows down the current folder while you type. Finder's search field
   starts a search, by default across the whole Mac.
+- Servers over SSH. Open a folder on a server in a pane and pull results down with F5 or
+  by dragging. Update from Server later fetches only new and changed files. Harbor only
+  reads from servers and never changes anything there.
 
 Harbor is written in Swift (AppKit and SwiftUI) and builds with Swift Package Manager.
 You don't need Xcode.
@@ -89,6 +92,31 @@ without Xcode).
 - **Safety:** delete always moves to the Trash. Replace on a name conflict moves the old item
   to the Trash first. ⌘Z undoes rename, move, copy, trash and new file.
 
+### Servers
+
+Harbor uses your own `ssh` setup: `~/.ssh/config`, your keys and ssh-agent. Add servers to
+the sidebar yourself with the + next to Servers (it suggests the hosts in `~/.ssh/config`), or
+right-click in a server folder and choose Add to Servers. You can also press ⌘K (or ⌘L) and
+type `host:/path` or `host:~/path`.
+
+- **Browsing** is read-only. You can't rename, delete or create anything on a server, and
+  you can't copy files onto one. A server folder doesn't update by itself: press ⌘R.
+- **Downloading** needs rsync 3 on your Mac (`brew install rsync`); macOS's own rsync is too
+  old. The server needs rsync too. F5, dragging into a local pane, or right-click ›
+  Download To… copy files and whole folders. Partly downloaded files wait in a hidden
+  `.harbor-partial` folder and the next download picks up where it stopped.
+- **Update from Server…** (⇧⌘U, or right-click a downloaded folder) first shows what would
+  change: new files, files changed on the server, files you edited here, and files that
+  changed on the server in the last minute. Nothing is copied until you click Update.
+  Files you edited here stay as they are, and the server's version is saved next to them
+  as `name (server).ext`. Files deleted on the server stay on your Mac. Nothing syncs on
+  its own.
+- **Passwords:** Harbor never asks for or stores one. If a server needs a password or a
+  2FA code, the pane shows Log In in Terminal. You type it in the F4 terminal, and Harbor
+  reuses that connection for ten minutes.
+- **Quick Look and opening** a server file downloads a copy to `~/Library/Caches/Harbor`.
+  Changes to that copy are not sent back.
+
 ### Templates
 
 Any file you put in `~/Library/Application Support/Harbor/Templates/` shows up under
@@ -105,6 +133,9 @@ opens it.
 | Next / previous tab | ⌃Tab / ⌃⇧Tab |
 | Next / previous pane | Tab / ⇧Tab |
 | Edit path | ⌘L |
+| Connect to server | ⌘K |
+| Refresh | ⌘R |
+| Update from server | ⇧⌘U |
 | Filter this folder | ⌘I |
 | Terminal | F4 |
 | Copy path of selection | ⌥⌘C |
@@ -113,7 +144,7 @@ opens it.
 | Open pin 1…9 | ⌘1…⌘9 |
 | List / icon view | ⌃⌘1 / ⌃⌘2 |
 | Show hidden files | ⇧⌘. |
-| Copy / move to next pane | F5 / F6 |
+| Copy (or download) / move to next pane | F5 / F6 |
 | Move to Trash | ⌘⌫ |
 | Open / enclosing folder | Return, ⌘O or ⌘↓ / ⌘↑ |
 | Back / forward | ⌘[ / ⌘] |

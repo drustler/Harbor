@@ -23,6 +23,12 @@ public struct Conflict: Sendable, Equatable {
     public let source: URL
     public let existing: URL
     public let bothDirectories: Bool
+
+    public init(source: URL, existing: URL, bothDirectories: Bool) {
+        self.source = source
+        self.existing = existing
+        self.bothDirectories = bothDirectories
+    }
 }
 
 public protocol ConflictResolver: Sendable {

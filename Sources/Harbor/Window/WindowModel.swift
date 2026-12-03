@@ -13,6 +13,8 @@ final class WindowModel {
 
     /// Pane whose path bar is in text-editing mode (⌘L).
     var editingPathPane: Int?
+    /// ⌘K: open the path field empty, ready for `host:/path`.
+    var connectPrompt = false
     /// Bumped to ask the active pane's file view to take keyboard focus.
     var focusToken = 0
     /// Shown while a long copy/move runs.
@@ -49,7 +51,13 @@ final class WindowModel {
     var otherPaneFolder: URL? { otherPaneIndex.map { state.panes[$0].activeTab.url } }
     /// "“Downloads”" — names the pane F5/F6 target, since with 3+ panes "other" is ambiguous.
     var otherPaneTitle: String? {
-        otherPaneFolder.map { "“\(FileManager.default.displayName(atPath: $0.path))”" }
+        otherPaneFolder.map { "“\(displayName($0))”" }
+    }
+
+    /// Folder name for titles and prompts; servers show `host:/path`'s last part.
+    func displayName(_ url: URL) -> String {
+        if let remote = RemoteLocation(url: url) { return remote.name }
+        return url.path == "/" ? "Macintosh HD" : FileManager.default.displayName(atPath: url.path)
     }
 
     func paneIndex(ofTab id: UUID) -> Int? {
@@ -122,6 +130,10 @@ final class WindowModel {
     /// Opens an item: folders are browsed, everything else opens in its app.
     func openItem(_ item: FileItem, inNewTab: Bool = false) {
         if item.isBrokenSymlink { NSSound.beep(); return }
+        if item.url.isRemote {
+            if item.isBrowsable { open(item.url, inNewTab: inNewTab) } else { RemoteActions.openFiles([item], in: self) }
+            return
+        }
         if item.isBrowsable {
             open(item.url.resolvingSymlinksInPath(), inNewTab: inNewTab)
         } else {
@@ -132,11 +144,18 @@ final class WindowModel {
     func goBack() { state.panes[state.activePaneIndex].updateActiveTab { _ = $0.goBack() } }
     func goForward() { state.panes[state.activePaneIndex].updateActiveTab { _ = $0.goForward() } }
 
+    var canGoUp: Bool {
+        let url = activeTab.url
+        if let remote = RemoteLocation(url: url) { return remote.parent != nil }
+        return url.path != "/"
+    }
+
     func goUp() {
         let url = activeTab.url
-        guard url.path != "/" else { return }
+        guard canGoUp else { return }
         let child = url
-        navigate(tab: activeTab.id, to: url.deletingLastPathComponent())
+        let up = RemoteLocation(url: url)?.parent?.url ?? url.deletingLastPathComponent()
+        navigate(tab: activeTab.id, to: up)
         activeTabModel.pendingSelection = [child]
     }
 
@@ -187,6 +206,17 @@ final class WindowModel {
 
     func toggleHidden() { state.showHidden.toggle() }
 
+    /// ⌘R: list the active tab again (servers can't be watched for changes).
+    func refresh() { activeTabModel.reload() }
+
+    /// An item from any listing in this window (to know if a server path is a folder).
+    func knownItem(_ url: URL) -> FileItem? {
+        for model in tabModels.values {
+            if let item = model.rawItems.first(where: { $0.url == url }) { return item }
+        }
+        return nil
+    }
+
     func reloadVisibleTabs() {
         for pane in state.panes { tabModel(pane.activeTabID).reload() }
     }
@@ -199,7 +229,17 @@ final class OperationProgress {
     var completed = 0
     var total = 0
     var currentName = ""
+    /// Downloads: bytes so far and overall percent (rsync), shown instead of item counts.
+    var bytes: Int64?
+    var percent: Int?
     let cancelFlag = CancelFlag()
+    /// Extra work for Cancel (stopping a download task).
+    @ObservationIgnored var cancelAction: (() -> Void)?
+
+    func cancel() {
+        cancelFlag.cancel()
+        cancelAction?()
+    }
     init(title: String) { self.title = title }
 }
 
@@ -240,7 +280,8 @@ extension WindowModel {
     }
 
     private func makeTerminal(for pane: PaneState) -> TerminalSession {
-        let session = TerminalSession(folder: pane.activeTab.url)
+        let url = pane.activeTab.url
+        let session = TerminalSession(folder: url.isRemote ? AppModel.shared.home : url)
         let paneID = pane.id
         session.onDirectoryChange = { [weak self] url in
             // `cd` in the shell: move the pane along without taking focus from the shell.
@@ -257,6 +298,15 @@ extension WindowModel {
         return session
     }
 
+    /// Opens the active pane's terminal (if needed), focuses it and runs `command` there.
+    func runInTerminal(_ command: String) {
+        let pane = activePane
+        let session = terminals[pane.id] ?? makeTerminal(for: pane)
+        terminalPanes.insert(pane.id)
+        focus(session)
+        session.run(command)
+    }
+
     private func focus(_ session: TerminalSession) {
         DispatchQueue.main.async { session.view.window?.makeFirstResponder(session.view) }
     }
@@ -266,7 +316,8 @@ extension WindowModel {
         guard !terminals.isEmpty else { return }
         for (id, session) in terminals {
             if let pane = state.panes.first(where: { $0.id == id }) {
-                session.follow(pane.activeTab.url)
+                // A pane on a server leaves its local shell where it is.
+                if !pane.activeTab.url.isRemote { session.follow(pane.activeTab.url) }
             } else {
                 session.terminate()
                 terminals[id] = nil

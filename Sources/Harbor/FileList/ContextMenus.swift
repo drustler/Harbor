@@ -21,6 +21,7 @@ struct MenuEntry: Identifiable {
 enum ContextMenus {
     /// Menu for right-clicking selected items.
     static func fileMenu(for items: [FileItem], window: WindowModel) -> [MenuEntry] {
+        if items.contains(where: { $0.url.isRemote }) { return remoteFileMenu(for: items, window: window) }
         let urls = items.map(\.url)
         let single = items.count == 1 ? items[0] : nil
         var entries: [MenuEntry] = [
@@ -53,6 +54,12 @@ enum ContextMenus {
             MenuEntry(title: "Reveal in Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting(urls) },
         ]
         let folders = items.filter(\.isBrowsable)
+        if let single, single.isBrowsable, RemoteActions.source(of: single.url) != nil {
+            entries.append(.separator)
+            entries.append(MenuEntry(title: "Update from Server…", systemImage: "arrow.down.circle") {
+                Task { await RemoteActions.updateFromServer(single.url, in: window) }
+            })
+        }
         if !folders.isEmpty {
             entries.append(.separator)
             entries.append(MenuEntry(title: "Pin to Sidebar", systemImage: "pin") {
@@ -68,8 +75,66 @@ enum ContextMenus {
         return entries
     }
 
+    /// Server items: look, copy paths, download. Nothing that would change the server.
+    static func remoteFileMenu(for items: [FileItem], window: WindowModel) -> [MenuEntry] {
+        let urls = items.map(\.url)
+        let single = items.count == 1 ? items[0] : nil
+        var entries: [MenuEntry] = [
+            MenuEntry(title: "Open", systemImage: "arrow.up.forward.app") { for item in items { window.openItem(item) } },
+        ]
+        if let single, single.isBrowsable {
+            entries.append(MenuEntry(title: "Open in New Tab", systemImage: "plus.square.on.square") { window.openItem(single, inNewTab: true) })
+            if let other = window.otherPaneIndex {
+                entries.append(MenuEntry(title: "Open in \(window.otherPaneTitle ?? "Other") Pane", systemImage: "rectangle.split.2x1") {
+                    window.open(single.url, pane: other)
+                })
+            }
+        }
+        entries += [
+            .separator,
+            MenuEntry(title: "Download To…", systemImage: "arrow.down.circle") { RemoteActions.downloadTo(in: window) },
+        ]
+        if window.state.isSplit, let other = window.otherPaneFolder, !other.isRemote {
+            entries.append(MenuEntry(title: "Download to \(window.otherPaneTitle ?? "Other") Pane (F5)") {
+                FileActions.transferToOtherPane(mode: .copy, in: window)
+            })
+        }
+        entries += [
+            .separator,
+            MenuEntry(title: "Copy Path", systemImage: "link") { FileActions.copyPaths(urls, format: .absolute) },
+            MenuEntry(title: "Copy as Shell-Quoted Path", systemImage: "terminal") { FileActions.copyPaths(urls, format: .shellQuoted) },
+            .separator,
+            MenuEntry(title: "Quick Look", systemImage: "eye") { window.controller?.toggleQuickLook(nil) },
+        ]
+        let folders = items.filter(\.isBrowsable)
+        if !folders.isEmpty {
+            entries.append(.separator)
+            entries.append(MenuEntry(title: "Pin to Sidebar", systemImage: "pin") {
+                for f in folders { try? AppModel.shared.pins.pin(f.url) }
+            })
+        }
+        return entries
+    }
+
+    /// "Add “host” to Servers", unless it's already in the sidebar.
+    static func serverEntry(_ folder: URL) -> [MenuEntry] {
+        guard let host = RemoteLocation(url: folder)?.host, !AppModel.shared.servers.hosts.contains(host) else { return [] }
+        return [MenuEntry(title: "Add “\(host)” to Servers", systemImage: "server.rack") { AppModel.shared.servers.add(host) }]
+    }
+
     /// Menu for right-clicking empty space in a folder.
     static func backgroundMenu(folder: URL, window: WindowModel) -> [MenuEntry] {
+        if folder.isRemote {
+            return [
+                MenuEntry(title: "Refresh", systemImage: "arrow.clockwise") { window.refresh() },
+                .separator,
+                MenuEntry(title: "Copy Path of This Folder", systemImage: "link") { FileActions.copyPaths([folder], format: .absolute) },
+                MenuEntry(title: "Pin This Folder to Sidebar", systemImage: "pin") { try? AppModel.shared.pins.pin(folder) },
+            ] + serverEntry(folder) + [
+                .separator,
+                MenuEntry(title: window.state.showHidden ? "Hide Hidden Files" : "Show Hidden Files") { window.toggleHidden() },
+            ]
+        }
         let templates = AppModel.shared.templates.templates().map { t in
             MenuEntry(title: t.fileExtension.isEmpty ? t.displayName : "\(t.displayName) (.\(t.fileExtension))") {
                 FileActions.newFile(t, in: window)

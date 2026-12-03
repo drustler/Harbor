@@ -126,7 +126,7 @@ struct FileGridView: View {
 
     func drop(_ urls: [URL], into folder: URL) {
         window.activate(pane: paneIndex)
-        let mode: TransferMode = NSEvent.modifierFlags.contains(.option) ? .copy : defaultDragMode(sources: urls, destination: folder)
+        let mode: TransferMode = NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote) || folder.isRemote ? .copy : defaultDragMode(sources: urls, destination: folder)
         FileActions.transfer(urls, to: folder, mode: mode, in: window)
     }
 
@@ -150,7 +150,7 @@ struct GridCell: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Image(nsImage: thumbnail ?? IconCache.icon(for: item.url))
+            Image(nsImage: thumbnail ?? IconCache.icon(for: item.url, isDirectory: item.isDirectory))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)

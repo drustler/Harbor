@@ -76,6 +76,9 @@ struct PaneView: View {
                     if let error = tabModel.error {
                         ListingErrorView(error: error)
                     }
+                    if let error = tabModel.remoteError, let location = RemoteLocation(url: tab.url) {
+                        RemoteErrorView(error: error, location: location, model: model, tab: tabModel)
+                    }
                 }
                 Divider()
                 StatusBar(model: model, tab: tabModel, tabState: tab)
@@ -154,18 +157,61 @@ struct ListingErrorView: View {
     }
 }
 
+struct RemoteErrorView: View {
+    let error: RemoteError
+    let location: RemoteLocation
+    let model: WindowModel
+    let tab: TabModel
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: error == .authRequired ? "person.badge.key" : "exclamationmark.triangle")
+                .font(.system(size: 34))
+                .foregroundStyle(.secondary)
+            Text(error.message).font(.headline)
+            Text(location.display).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+            if error == .authRequired {
+                Text("Log in once in the terminal below. Harbor keeps using that connection and never sees your password.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                if error == .authRequired {
+                    Button("Log In in Terminal") { RemoteActions.logIn(host: location.host, in: model, tab: tab) }
+                        .keyboardShortcut(.defaultAction)
+                }
+                Button("Try Again") { tab.reload() }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
 struct ProgressBar: View {
     let progress: OperationProgress
+
+    var detail: String {
+        if let bytes = progress.bytes {
+            let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            return "\(progress.currentName) · \(size)" + (progress.percent.map { " · \($0)%" } ?? "")
+        }
+        return "\(progress.completed) of \(progress.total) · \(progress.currentName)"
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             Text(progress.title).font(.callout)
-            ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
-                .frame(maxWidth: 260)
-            Text("\(progress.completed) of \(progress.total) · \(progress.currentName)")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if let percent = progress.percent {
+                ProgressView(value: Double(percent), total: 100).frame(maxWidth: 260)
+            } else {
+                ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
+                    .frame(maxWidth: 260)
+            }
+            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer()
-            Button("Cancel") { progress.cancelFlag.cancel() }
+            Button("Cancel") { progress.cancel() }
         }
         .padding(.horizontal, 12)
         .frame(height: 34)

@@ -9,8 +9,14 @@ final class AppModel {
 
     let home = FileManager.default.homeDirectoryForCurrentUser
     let pins: PinStore
+    /// Servers in the sidebar: only the ones the user added.
+    let servers: ServerList
     let templates: TemplateLibrary
     let operations = FileOperations()
+    /// ssh + rsync for server folders. rsync is looked up once at launch.
+    let remote: RemoteClient
+    /// Path of `/usr/bin/ssh`, or a stand-in set with HARBOR_FAKE_SSH in debug builds.
+    let sshPath: URL
     let session: SessionStore
     let settingsURL: URL
     var settings: AppSettings {
@@ -26,10 +32,18 @@ final class AppModel {
     private init() {
         let fallback = FileManager.default.temporaryDirectory.appendingPathComponent("Harbor")
         pins = PinStore(fileURL: (try? AppPaths.pinsFile()) ?? fallback.appendingPathComponent("pins.json"))
+        servers = ServerList(fileURL: (try? AppPaths.serversFile()) ?? fallback.appendingPathComponent("servers.json"))
         templates = TemplateLibrary(folder: (try? AppPaths.templates()) ?? fallback)
         session = SessionStore(fileURL: (try? AppPaths.sessionFile()) ?? fallback.appendingPathComponent("session.json"))
         settingsURL = (try? AppPaths.settingsFile()) ?? fallback.appendingPathComponent("settings.json")
         settings = AppSettings.load(from: settingsURL)
+        var ssh = URL(fileURLWithPath: "/usr/bin/ssh")
+        #if DEBUG
+        if let fake = ProcessInfo.processInfo.environment["HARBOR_FAKE_SSH"] { ssh = URL(fileURLWithPath: fake) }
+        #endif
+        sshPath = ssh
+        remote = RemoteClient(ssh: ssh, cacheFolder: (try? AppPaths.caches()) ?? fallback)
+        Task { [remote] in await remote.setRsync(await findRsync()) }
     }
 
     func start() {

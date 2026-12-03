@@ -21,6 +21,10 @@ final class TabModel {
     /// Bumped to put keyboard focus in the filter field.
     var filterFocusToken = 0
     private(set) var error: ListingError?
+    /// Why a server folder couldn't be listed.
+    private(set) var remoteError: RemoteError?
+    @ObservationIgnored private var lastRemoteLoad: Date?
+    var isRemote: Bool { loadedURL?.isRemote == true }
     private(set) var isLoading = false
     var selection: Set<URL> = []
     /// Item whose name is being edited inline.
@@ -58,6 +62,7 @@ final class TabModel {
         }
         if changedFolder {
             error = nil
+            remoteError = nil
             selection = []
             renamingURL = nil
             rawItems = []
@@ -69,6 +74,7 @@ final class TabModel {
         loadedURL = url
         isLoading = true
         loadTask?.cancel()
+        if url.isRemote { loadRemote(url, showHidden: showHidden); return }
         loadTask = Task { [weak self] in
             do {
                 let listed = try await DirectoryLister().list(url, showHidden: showHidden)
@@ -90,8 +96,33 @@ final class TabModel {
         }
     }
 
+    /// Lists a server folder. Cancelling (navigating away) stops the ssh process.
+    private func loadRemote(_ url: URL, showHidden: Bool) {
+        guard let location = RemoteLocation(url: url) else { return }
+        loadTask = Task { [weak self] in
+            do {
+                let (resolved, listed) = try await AppModel.shared.remote.list(location, showHidden: showHidden)
+                guard let self, !Task.isCancelled, self.loadedURL == url else { return }
+                self.lastRemoteLoad = Date()
+                if resolved != location {
+                    // A server's "~" became its real path: show that, without a history entry.
+                    self.loadedURL = resolved.url
+                    self.window?.updateTab(self.id) { $0.replaceURL(resolved.url) }
+                }
+                self.apply(listed)
+            } catch {
+                guard let self, !Task.isCancelled, self.loadedURL == url else { return }
+                self.isLoading = false
+                self.rawItems = []
+                self.setSorted([])
+                self.remoteError = (error as? RemoteError) ?? .failed(error.localizedDescription)
+            }
+        }
+    }
+
     private func apply(_ listed: [FileItem]) {
         error = nil
+        remoteError = nil
         isLoading = false
         rawItems = listed
         setSorted(sortItems(listed, by: sort))
@@ -141,13 +172,20 @@ final class TabModel {
     var isVisible = false {
         didSet {
             guard isVisible != oldValue else { return }
-            if isVisible, let url = loadedURL { restartWatcherIfVisible(url); reload() } else { stopWatching() }
+            guard isVisible, let url = loadedURL else { stopWatching(); return }
+            // Servers can't be watched: re-list when the tab comes back after a while.
+            if url.isRemote {
+                if remoteError != nil || Date().timeIntervalSince(lastRemoteLoad ?? .distantPast) > 60 { reload() }
+                return
+            }
+            restartWatcherIfVisible(url)
+            reload()
         }
     }
 
     private func restartWatcherIfVisible(_ url: URL) {
         stopWatching()
-        guard isVisible else { return }
+        guard isVisible, !url.isRemote else { return }
         let w = DirectoryWatcher(url: url) { [weak self] in
             Task { @MainActor in self?.scheduleReload() }
         }

@@ -5,6 +5,34 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum SidebarActions {
+    /// Asks for a server name; the list suggests hosts from ~/.ssh/config that aren't added yet.
+    static func addServer(in window: WindowModel) {
+        let servers = AppModel.shared.servers
+        let config = AppModel.shared.home.appendingPathComponent(".ssh/config")
+        let suggestions = sshHosts(inConfig: (try? String(contentsOf: config, encoding: .utf8)) ?? "")
+            .filter { !servers.hosts.contains($0) }
+        let field = NSComboBox(frame: NSRect(x: 0, y: 0, width: 260, height: 26))
+        field.addItems(withObjectValues: suggestions)
+        field.placeholderString = "Host name from ~/.ssh/config, or user@host"
+        field.completes = true
+        if let first = suggestions.first { field.stringValue = first }
+        let alert = NSAlert()
+        alert.messageText = "Add a Server"
+        alert.informativeText = "It appears under Servers in the sidebar. Harbor only reads from servers."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard let w = window.controller?.window else { return }
+        alert.beginSheetModal(for: w) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            MainActor.assumeIsolated {
+                let host = field.stringValue.trimmingCharacters(in: .whitespaces)
+                if !servers.add(host), !servers.hosts.contains(host) { NSSound.beep() }
+            }
+        }
+    }
+
     static func open(_ pin: Pin, in window: WindowModel, newTab: Bool) {
         switch AppModel.shared.pins.resolve(pin) {
         case .available(let url):
@@ -49,6 +77,7 @@ struct SidebarView: View {
     let window: WindowModel
     @State private var pins = AppModel.shared.pins
     @State private var volumes = Volumes()
+    private var servers: ServerList { AppModel.shared.servers }
     @State private var renamingGroup: UUID?
     @State private var editingPin: UUID?
 
@@ -80,6 +109,35 @@ struct SidebarView: View {
                         .contextMenu { groupMenu(group) }
                 }
             }
+            Section {
+                ForEach(servers.hosts, id: \.self) { host in
+                    let home = RemoteLocation(host: host, path: "~").url
+                    Label(host, systemImage: "server.rack")
+                        .fontWeight(RemoteLocation(url: window.activeTab.url)?.host == host ? .semibold : .regular)
+                        .contentShape(Rectangle())
+                        .onTapGesture { window.open(home, inNewTab: NSEvent.modifierFlags.contains(.command)) }
+                        .contextMenu {
+                            Button("Open in New Tab") { window.open(home, inNewTab: true) }
+                            if let other = window.otherPaneIndex {
+                                Button("Open in \(window.otherPaneTitle ?? "Other") Pane") { window.open(home, pane: other) }
+                            }
+                            Divider()
+                            Button("Remove from Servers") { servers.remove(host) }
+                        }
+                        .help("\(host): your home folder on this server")
+                }
+                if servers.hosts.isEmpty {
+                    Text("Click + to add a server").font(.caption).foregroundStyle(.tertiary)
+                }
+            } header: {
+                HStack {
+                    Text("Servers")
+                    Spacer()
+                    Button { SidebarActions.addServer(in: window) } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless)
+                        .help("Add a server from your ~/.ssh/config or by name")
+                }
+            }
             Section("Locations") {
                 ForEach(volumes.urls, id: \.self) { url in
                     Label(FileManager.default.displayName(atPath: url.path), systemImage: url.path == "/" ? "internaldrive" : "externaldrive")
@@ -109,7 +167,8 @@ struct SidebarView: View {
     }
 
     func isCurrent(_ pin: Pin) -> Bool {
-        pin.lastKnownPath == window.activeTab.url.standardizedFileURL.path
+        if let remote = pin.remote { return RemoteLocation(url: window.activeTab.url) == remote }
+        return pin.lastKnownPath == window.activeTab.url.standardizedFileURL.path
     }
 
     @ViewBuilder func pinMenu(_ pin: Pin) -> some View {
@@ -121,8 +180,10 @@ struct SidebarView: View {
         }
         Divider()
         Button("Edit Pin…") { editingPin = pin.id }
-        Button("Copy Path") { FileActions.copyPaths([URL(fileURLWithPath: pin.lastKnownPath)], format: .absolute) }
-        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: pin.lastKnownPath)]) }
+        Button("Copy Path") { FileActions.copyPaths([pin.remote?.url ?? URL(fileURLWithPath: pin.lastKnownPath)], format: .absolute) }
+        if pin.remote == nil {
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: pin.lastKnownPath)]) }
+        }
         Divider()
         Menu("Move to Group") {
             ForEach(pins.groups) { g in
@@ -176,7 +237,7 @@ struct PinRow: View {
     let shortcut: Int?
     let isCurrent: Bool
     @Binding var isEditing: Bool
-    var missing: Bool { !FileManager.default.fileExists(atPath: pin.lastKnownPath) }
+    var missing: Bool { pin.remote == nil && !FileManager.default.fileExists(atPath: pin.lastKnownPath) }
 
     var body: some View {
         HStack(spacing: 6) {

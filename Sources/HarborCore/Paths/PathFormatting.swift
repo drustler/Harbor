@@ -8,6 +8,9 @@ public enum PathFormat {
 public func formatPaths(_ urls: [URL], as format: PathFormat, home: URL) -> String {
     let homePath = home.standardizedFileURL.path
     return urls.map { url -> String in
+        if let remote = RemoteLocation(url: url) {
+            return format == .shellQuoted ? shellQuote(remote.display) : remote.display
+        }
         let path = url.standardizedFileURL.path
         switch format {
         case .absolute:
@@ -29,6 +32,16 @@ public struct Breadcrumb: Equatable {
 
 /// `~ › Documents › Projects` under home; `<Volume> › Applications` elsewhere.
 public func breadcrumbs(for url: URL, home: URL) -> [Breadcrumb] {
+    if let remote = RemoteLocation(url: url) {
+        var loc = remote
+        var crumbs: [Breadcrumb] = []
+        while true {
+            crumbs.insert(Breadcrumb(title: loc.name, url: loc.url), at: 0)
+            guard let up = loc.parent else { break }
+            loc = up
+        }
+        return crumbs
+    }
     let path = url.standardizedFileURL.path
     let homePath = home.standardizedFileURL.path
     var crumbs: [Breadcrumb] = []

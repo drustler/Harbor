@@ -26,6 +26,10 @@ public final class PinStore {
     }
 
     static func makePin(_ url: URL, name: String? = nil, symbol: String = "folder") -> Pin {
+        if let remote = RemoteLocation(url: url) {
+            return Pin(id: UUID(), displayName: name ?? remote.name, symbol: "server.rack", color: .blue,
+                       bookmark: Data(), lastKnownPath: remote.display, remote: remote)
+        }
         let bookmark = (try? url.bookmarkData()) ?? Data()
         return Pin(id: UUID(), displayName: name ?? url.lastPathComponent, symbol: symbol, color: .blue,
                    bookmark: bookmark, lastKnownPath: url.standardizedFileURL.path)
@@ -96,7 +100,7 @@ public final class PinStore {
 
     @discardableResult
     public func pin(_ url: URL, toGroup groupID: UUID? = nil, at index: Int? = nil) throws -> Pin {
-        let path = url.standardizedFileURL.path
+        let path = RemoteLocation(url: url)?.display ?? url.standardizedFileURL.path
         if let existing = groups.lazy.flatMap(\.pins).first(where: { $0.lastKnownPath == path }) {
             return existing
         }
@@ -138,6 +142,7 @@ public final class PinStore {
 
     /// Finds the pinned folder, following renames/moves via its bookmark.
     public func resolve(_ pin: Pin) -> PinResolution {
+        if let remote = pin.remote { return .available(remote.url) }   // can't check a server offline
         var resolved: URL?
         var stale = false
         if !pin.bookmark.isEmpty {

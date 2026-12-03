@@ -16,6 +16,8 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     private var syncedPath: String?
     /// Folder the view wants while the shell was busy; sent once it's idle again.
     private var pendingFollow: URL?
+    /// A command to type once the shell is at its prompt.
+    private var pendingCommand: String?
     private var timer: Timer?
 
     init(folder: URL) {
@@ -69,8 +71,19 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         }
     }
 
+    /// Types `command` and Return at the prompt (now, or once the shell is idle).
+    func run(_ command: String) {
+        if shellIsIdle {
+            pendingCommand = nil
+            view.process.send(data: ArraySlice(Array(("\u{15}" + command + "\r").utf8)))
+        } else {
+            pendingCommand = command
+        }
+    }
+
     private func poll() {
         guard let process = view.process, process.running else { return }
+        if let command = pendingCommand, shellIsIdle { run(command); return }
         if let url = pendingFollow { follow(url); return }
         guard shellIsIdle, let cwd = processWorkingDirectory(pid: process.shellPid), cwd != syncedPath else { return }
         syncedPath = cwd

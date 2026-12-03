@@ -238,7 +238,7 @@ struct FileTableView: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                        proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
-            guard let urls = FileActions.fileURLs(from: info.draggingPasteboard), !urls.isEmpty else { return [] }
+            guard !tab.isRemote, let urls = FileActions.droppedURLs(from: info.draggingPasteboard), !urls.isEmpty else { return [] }
             var target = tab.loadedURL
             if op == .on, items.indices.contains(row), items[row].isBrowsable, !urls.contains(items[row].url) {
                 target = items[row].url
@@ -246,15 +246,16 @@ struct FileTableView: NSViewRepresentable {
                 tableView.setDropRow(-1, dropOperation: .on)
             }
             guard let target else { return [] }
-            if NSEvent.modifierFlags.contains(.option) { return .copy }
+            if NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote) { return .copy }
             return defaultDragMode(sources: urls, destination: target) == .move ? .move : .copy
         }
 
         func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
                        dropOperation: NSTableView.DropOperation) -> Bool {
-            guard let urls = FileActions.fileURLs(from: info.draggingPasteboard), let folder = tab.loadedURL else { return false }
+            guard !tab.isRemote, let urls = FileActions.droppedURLs(from: info.draggingPasteboard), let folder = tab.loadedURL else { return false }
             let target = (row >= 0 && items.indices.contains(row) && items[row].isBrowsable) ? items[row].url : folder
-            let mode: TransferMode = NSEvent.modifierFlags.contains(.option) ? .copy : defaultDragMode(sources: urls, destination: target)
+            let mode: TransferMode = NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote)
+                ? .copy : defaultDragMode(sources: urls, destination: target)
             activate()
             FileActions.transfer(urls, to: target, mode: mode, in: window)
             return true
@@ -374,7 +375,7 @@ final class NameCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 
     @MainActor func configure(_ item: FileItem) {
-        imageView?.image = IconCache.icon(for: item.url)
+        imageView?.image = IconCache.icon(for: item.url, isDirectory: item.isDirectory)
         imageView?.alphaValue = item.isHidden ? 0.5 : 1
         textField?.stringValue = item.name
         textField?.textColor = item.isBrokenSymlink ? .secondaryLabelColor : .labelColor

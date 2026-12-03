@@ -15,13 +15,18 @@ struct PathField: View {
     var input: PathInput { PathInput(home: AppModel.shared.home) }
 
     var body: some View {
-        TextField("Type or paste a path", text: $text)
+        TextField("Type a path, or host:/path for a server", text: $text)
             .textFieldStyle(.roundedBorder)
             .font(.callout.monospaced())
             .focused($focused)
             .offset(x: shake)
             .onAppear {
-                text = formatPaths([start], as: .tilde, home: AppModel.shared.home)
+                if model.connectPrompt {
+                    model.connectPrompt = false
+                    text = ""
+                } else {
+                    text = formatPaths([start], as: .tilde, home: AppModel.shared.home)
+                }
                 focused = true
                 // A click in the path bar ends with the table still first responder; take focus
                 // again on the next runloop turn so typing goes into the field.
@@ -66,6 +71,7 @@ struct PathField: View {
     }
 
     func complete() {
+        guard RemoteLocation.parse(text) == nil else { NSSound.beep(); return }   // no completion on servers
         let found = input.completions(for: text, relativeTo: start, showHidden: model.state.showHidden)
         guard !found.isEmpty else { NSSound.beep(); return }
         if found.count == 1 {
@@ -87,6 +93,9 @@ struct PathField: View {
         case .file(let url):
             model.open(url.deletingLastPathComponent(), pane: paneIndex)
             model.pane(paneIndex).map { model.tabModel($0.activeTabID) }?.pendingSelection = [url]
+            finish()
+        case .remote(let location):
+            model.open(location.url, pane: paneIndex)
             finish()
         case .invalid:
             NSSound.beep()

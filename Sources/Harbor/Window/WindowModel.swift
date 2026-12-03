@@ -17,6 +17,8 @@ final class WindowModel {
     var connectPrompt = false
     /// Bumped to ask the active pane's file view to take keyboard focus.
     var focusToken = 0
+    /// Bumped by File › New Sidebar Group; the sidebar adds a group and starts renaming it.
+    var newGroupToken = 0
     /// Shown while a long copy/move runs.
     var progress: OperationProgress?
 
@@ -57,7 +59,8 @@ final class WindowModel {
     /// Folder name for titles and prompts; servers show `host:/path`'s last part.
     func displayName(_ url: URL) -> String {
         if let remote = RemoteLocation(url: url) { return remote.name }
-        if let search = TagSearch(url: url) { return search.name }
+        if let pane = SpotlightPane(url: url) { return pane.title }
+        if url.isPhotoLibrary { return PhotoLibraryPane.title }
         return url.path == "/" ? "Macintosh HD" : FileManager.default.displayName(atPath: url.path)
     }
 
@@ -148,7 +151,7 @@ final class WindowModel {
     var canGoUp: Bool {
         let url = activeTab.url
         if let remote = RemoteLocation(url: url) { return remote.parent != nil }
-        if url.isTagSearch { return false }
+        if url.isVirtualPane { return false }
         return url.path != "/"
     }
 
@@ -283,7 +286,7 @@ extension WindowModel {
 
     private func makeTerminal(for pane: PaneState) -> TerminalSession {
         let url = pane.activeTab.url
-        let session = TerminalSession(folder: url.isRemote || url.isTagSearch ? AppModel.shared.home : url)
+        let session = TerminalSession(folder: url.isRemote || url.isVirtualPane ? AppModel.shared.home : url)
         let paneID = pane.id
         session.onDirectoryChange = { [weak self] url in
             // `cd` in the shell: move the pane along without taking focus from the shell.
@@ -319,7 +322,7 @@ extension WindowModel {
         for (id, session) in terminals {
             if let pane = state.panes.first(where: { $0.id == id }) {
                 // A pane on a server leaves its local shell where it is.
-                if !pane.activeTab.url.isRemote, !pane.activeTab.url.isTagSearch { session.follow(pane.activeTab.url) }
+                if !pane.activeTab.url.isRemote, !pane.activeTab.url.isVirtualPane { session.follow(pane.activeTab.url) }
             } else {
                 session.terminate()
                 terminals[id] = nil

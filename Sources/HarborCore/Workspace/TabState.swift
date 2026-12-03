@@ -62,7 +62,7 @@ public struct TabState: Codable, Identifiable, Equatable, Sendable {
 
     /// If this tab's folder is gone, move to the closest folder above it that exists.
     public mutating func repairIfMissing(fileManager: FileManager = .default) {
-        guard !url.isRemote, !url.isTagSearch else { return }   // a server can't be checked offline; a tag is no folder
+        guard !url.isRemote, !url.isVirtualPane else { return }   // a server can't be checked offline; Recents, tags and Photos are no folders
         let nearest = nearestExistingAncestor(of: url, fileManager: fileManager)
         if nearest.standardizedFileURL.path != url.standardizedFileURL.path {
             url = nearest

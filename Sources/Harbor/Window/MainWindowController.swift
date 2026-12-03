@@ -160,6 +160,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         for item in tab.selectedItems.prefix(5) { InfoPanel.show(item.url) }
         if tab.selectedItems.isEmpty { InfoPanel.show(currentFolder) }
     }
+    @objc func newSidebarGroup(_ sender: Any?) {
+        model.newGroupToken += 1
+    }
     @objc func pinSelection(_ sender: Any?) {
         let folders = tab.selectedItems.filter(\.isBrowsable).map(\.url)
         let targets = folders.isEmpty ? [currentFolder] : folders
@@ -195,8 +198,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         if let action = item.action, Self.writeCommands.contains(action), model.activeTab.url.isRemote {
             return false
         }
-        // A tag list isn't a folder: nothing can be created or pasted "here", but its files work as usual.
-        if model.activeTab.url.isTagSearch {
+        // Recents and tag lists aren't folders: nothing can be created or pasted "here", but its files work as usual.
+        if model.activeTab.url.isVirtualPane {
             switch item.action {
             case #selector(newFileDefault(_:)), #selector(newFileFromTemplate(_:)), #selector(newFolder(_:)),
                  #selector(paste(_:)), #selector(pasteMove(_:)):

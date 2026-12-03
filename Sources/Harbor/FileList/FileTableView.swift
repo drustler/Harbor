@@ -245,7 +245,7 @@ struct FileTableView: NSViewRepresentable {
             } else {
                 tableView.setDropRow(-1, dropOperation: .on)
             }
-            guard let target, !target.isTagSearch else { return [] }   // only onto real folders in a tag list
+            guard let target, !target.isVirtualPane else { return [] }   // only onto real folders in a tag list
             if NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote) { return .copy }
             return defaultDragMode(sources: urls, destination: target) == .move ? .move : .copy
         }
@@ -254,7 +254,7 @@ struct FileTableView: NSViewRepresentable {
                        dropOperation: NSTableView.DropOperation) -> Bool {
             guard !tab.isRemote, let urls = FileActions.droppedURLs(from: info.draggingPasteboard), let folder = tab.loadedURL else { return false }
             let target = (row >= 0 && items.indices.contains(row) && items[row].isBrowsable) ? items[row].url : folder
-            guard !target.isTagSearch else { return false }
+            guard !target.isVirtualPane else { return false }
             let mode: TransferMode = NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote)
                 ? .copy : defaultDragMode(sources: urls, destination: target)
             activate()

@@ -67,11 +67,15 @@ struct PaneView: View {
                 }
                 Divider()
                 ZStack {
+                    if tab.url.isPhotoLibrary {
+                        PhotoGridView(window: model, paneIndex: paneIndex, iconSize: tab.iconSize)
+                    } else {
                     switch tab.viewMode {
                     case .list:
                         FileTableView(window: model, tab: tabModel, paneIndex: paneIndex, sort: tab.sort)
                     case .icons:
                         FileGridView(window: model, tab: tabModel, paneIndex: paneIndex, iconSize: tab.iconSize)
+                    }
                     }
                     if let error = tabModel.error {
                         ListingErrorView(error: error)
@@ -80,7 +84,8 @@ struct PaneView: View {
                         RemoteErrorView(error: error, location: location, model: model, tab: tabModel)
                     }
                 }
-                Divider()
+                .mask(BottomFade(height: 10))   // rows fade into the status bar instead of being cut
+                // No line above the status bar: it would run into the sidebar's rounded corner.
                 StatusBar(model: model, tab: tabModel, tabState: tab)
                 if let session = model.terminal(for: pane.id) {
                     TerminalPanel(model: model, paneID: pane.id, session: session)
@@ -104,7 +109,7 @@ struct StatusBar: View {
                 .foregroundStyle(.secondary)
             if tab.isLoading { ProgressView().controlSize(.mini) }
             Spacer()
-            if tabState.viewMode == .icons {
+            if tabState.viewMode == .icons || tabState.url.isPhotoLibrary {
                 Image(systemName: "square.grid.3x3").font(.caption2).foregroundStyle(.secondary)
                 Slider(value: Binding(get: { tabState.iconSize },
                                       set: { size in model.updateTab(tabState.id) { $0.iconSize = size } }),
@@ -119,6 +124,10 @@ struct StatusBar: View {
     }
 
     var summary: String {
+        if tabState.url.isPhotoLibrary {
+            let n = PhotoLibrary.shared.count
+            return PhotoLibrary.shared.isAllowed ? (n == 1 ? "1 photo or video" : "\(n) photos and videos") : ""
+        }
         let n = tab.items.count
         let selected = tab.selection.count
         var items = n == 1 ? "1 item" : "\(n) items"

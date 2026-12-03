@@ -83,7 +83,22 @@ struct SidebarView: View {
 
     var body: some View {
         let shortcuts = pins.shortcutPins.map(\.id)
+        // No bar at the bottom, like Finder: new groups come from right-clicking the
+        // sidebar or File › New Sidebar Group.
+        list(shortcuts)
+            .scrollIndicators(.never)
+            // Rows fade out above the panel's rounded bottom instead of being cut off by it,
+            // and the last row can scroll fully clear of the corner.
+            .contentMargins(.bottom, 14, for: .scrollContent)
+            .mask(BottomFade(height: 22))
+            .contextMenu { Button("New Group") { renamingGroup = pins.addGroup(name: "New Group") } }
+            .onChange(of: window.newGroupToken) { _, _ in renamingGroup = pins.addGroup(name: "New Group") }
+    }
+
+    func list(_ shortcuts: [UUID]) -> some View {
         List {
+            SpotlightRow(pane: .recents, label: "Recents", systemImage: "clock", window: window,
+                         help: "Documents you opened in the last 30 days, found with Spotlight")
             ForEach(pins.groups) { group in
                 Section(isExpanded: Binding(get: { !group.isCollapsed }, set: { pins.setCollapsed(group.id, !$0) })) {
                     ForEach(group.pins) { pin in
@@ -138,6 +153,39 @@ struct SidebarView: View {
                         .help("Add a server from your ~/.ssh/config or by name")
                 }
             }
+            Section("iCloud") {
+                if let drive = ICloud.drive {
+                    Label("iCloud Drive", systemImage: "icloud")
+                        .fontWeight(window.activeTab.url.standardizedFileURL.path == drive.path ? .semibold : .regular)
+                        .contentShape(Rectangle())
+                        .onTapGesture { window.open(drive, inNewTab: NSEvent.modifierFlags.contains(.command)) }
+                        .contextMenu {
+                            Button("Open in New Tab") { window.open(drive, inNewTab: true) }
+                            if let other = window.otherPaneIndex {
+                                Button("Open in \(window.otherPaneTitle ?? "Other") Pane") { window.open(drive, pane: other) }
+                            }
+                        }
+                } else {
+                    Label("iCloud Drive", systemImage: "icloud.slash")
+                        .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                        .onTapGesture { ICloud.explainDriveOff(in: window) }
+                        .help("iCloud Drive is off on this Mac")
+                }
+                Label("iCloud Photos", systemImage: "photo.on.rectangle")
+                    .fontWeight(window.activeTab.url.isPhotoLibrary ? .semibold : .regular)
+                    .contentShape(Rectangle())
+                    .onTapGesture { window.open(PhotoLibraryPane.url, inNewTab: NSEvent.modifierFlags.contains(.command)) }
+                    .contextMenu {
+                        Button("Open in New Tab") { window.open(PhotoLibraryPane.url, inNewTab: true) }
+                        if let other = window.otherPaneIndex {
+                            Button("Open in \(window.otherPaneTitle ?? "Other") Pane") { window.open(PhotoLibraryPane.url, pane: other) }
+                        }
+                        Divider()
+                        Button("Open the Photos App") { PhotoActions.openPhotosApp() }
+                    }
+                    .help("Your Photos library, iCloud photos included. Harbor only reads it.")
+            }
             Section("Locations") {
                 ForEach(volumes.urls, id: \.self) { url in
                     Label(FileManager.default.displayName(atPath: url.path), systemImage: url.path == "/" ? "internaldrive" : "externaldrive")
@@ -169,17 +217,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button {
-                    renamingGroup = pins.addGroup(name: "New Group")
-                } label: { Label("New Group", systemImage: "plus") }
-                    .buttonStyle(.borderless)
-                    .help("Add a group of pinned folders")
-                Spacer()
-            }
-            .padding(8)
-        }
     }
 
     func isCurrent(_ pin: Pin) -> Bool {
@@ -245,6 +282,65 @@ struct SidebarView: View {
             at += 1
         }
         return true
+    }
+}
+
+/// Opaque everywhere except the last `height` points, which fade to clear.
+struct BottomFade: View {
+    let height: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: height)
+        }
+    }
+}
+
+/// A sidebar row that opens Spotlight results (Recents).
+struct SpotlightRow: View {
+    let pane: SpotlightPane
+    let label: String
+    let systemImage: String
+    let window: WindowModel
+    let help: String
+
+    var body: some View {
+        Label(label, systemImage: systemImage)
+            .fontWeight(SpotlightPane(url: window.activeTab.url) == pane ? .semibold : .regular)
+            .contentShape(Rectangle())
+            .onTapGesture { window.open(pane.url, inNewTab: NSEvent.modifierFlags.contains(.command)) }
+            .contextMenu {
+                Button("Open in New Tab") { window.open(pane.url, inNewTab: true) }
+                if let other = window.otherPaneIndex {
+                    Button("Open in \(window.otherPaneTitle ?? "Other") Pane") { window.open(pane.url, pane: other) }
+                }
+            }
+            .help(help)
+    }
+}
+
+/// iCloud Drive's folder, when iCloud Drive is on.
+@MainActor
+enum ICloud {
+    static var drive: URL? {
+        let url = AppModel.shared.home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue ? url : nil
+    }
+
+    static func explainDriveOff(in window: WindowModel) {
+        let alert = NSAlert()
+        alert.messageText = "iCloud Drive is off on this Mac."
+        alert.informativeText = "Turn it on in System Settings › Apple Account › iCloud › Drive. It then shows up here."
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        guard let w = window.controller?.window else { return }
+        alert.beginSheetModal(for: w) { response in
+            guard response == .alertFirstButtonReturn,
+                  let url = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings") else { return }
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 

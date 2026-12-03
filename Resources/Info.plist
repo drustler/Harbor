@@ -17,6 +17,7 @@
   <key>NSDocumentsFolderUsageDescription</key><string>Harbor shows and manages the files in your Documents folder.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Harbor shows and manages the files in your Downloads folder.</string>
   <key>NSRemovableVolumesUsageDescription</key><string>Harbor shows and manages files on external drives.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>Harbor shows your Photos library and exports copies of photos. It never changes the library.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>Harbor shows and manages files on network drives.</string>
   <key>UTExportedTypeDeclarations</key>
   <array>

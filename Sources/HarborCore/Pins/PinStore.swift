@@ -15,6 +15,7 @@ public final class PinStore {
         if let data = try? Data(contentsOf: fileURL) {
             if let decoded = try? JSONDecoder().decode([PinGroup].self, from: data) {
                 groups = decoded
+                addApplicationsOnce()
                 return
             }
             // Never lose a file we can't read: keep it beside the new one.
@@ -23,6 +24,33 @@ public final class PinStore {
             try? FileManager.default.copyItem(at: fileURL, to: backup)
         }
         groups = [Self.seededFavorites(home: home)]
+        markMigrated(Self.applicationsMigration)
+    }
+
+    static let applications = URL(fileURLWithPath: "/Applications", isDirectory: true)
+    static let applicationsMigration = "applications-favorite"
+    var migrationsFile: URL { fileURL.deletingLastPathComponent().appendingPathComponent("pins.migrations") }
+
+    func hasMigrated(_ name: String) -> Bool {
+        ((try? String(contentsOf: migrationsFile, encoding: .utf8)) ?? "").split(separator: "\n").contains { $0 == name }
+    }
+
+    func markMigrated(_ name: String) {
+        guard !hasMigrated(name) else { return }
+        let done = ((try? String(contentsOf: migrationsFile, encoding: .utf8)) ?? "") + name + "\n"
+        try? done.write(to: migrationsFile, atomically: true, encoding: .utf8)
+    }
+
+    /// Sidebars from before Applications was a favorite get it once; if the user unpins it, it stays gone.
+    func addApplicationsOnce() {
+        guard !hasMigrated(Self.applicationsMigration) else { return }
+        markMigrated(Self.applicationsMigration)
+        let path = Self.applications.standardizedFileURL.path
+        guard !groups.lazy.flatMap(\.pins).contains(where: { $0.lastKnownPath == path }) else { return }
+        let g = groups.firstIndex { $0.name == "Favorites" } ?? 0
+        guard groups.indices.contains(g) else { return }
+        groups[g].pins.append(Self.makePin(Self.applications, name: "Applications", symbol: "square.grid.2x2"))
+        saveQuietly()
     }
 
     static func makePin(_ url: URL, name: String? = nil, symbol: String = "folder") -> Pin {
@@ -41,6 +69,7 @@ public final class PinStore {
             makePin(home.appendingPathComponent("Desktop"), name: "Desktop", symbol: "desktopcomputer"),
             makePin(home.appendingPathComponent("Documents"), name: "Documents", symbol: "doc"),
             makePin(home.appendingPathComponent("Downloads"), name: "Downloads", symbol: "arrow.down.circle"),
+            makePin(applications, name: "Applications", symbol: "square.grid.2x2"),
         ]
         return PinGroup(id: UUID(), name: "Favorites", isCollapsed: false, pins: pins)
     }

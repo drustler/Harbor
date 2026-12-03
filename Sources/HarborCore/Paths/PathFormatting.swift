@@ -32,7 +32,8 @@ public struct Breadcrumb: Equatable {
 
 /// `~ › Documents › Projects` under home; `<Volume> › Applications` elsewhere.
 public func breadcrumbs(for url: URL, home: URL) -> [Breadcrumb] {
-    if let search = TagSearch(url: url) { return [Breadcrumb(title: "Tag “\(search.name)”", url: url)] }
+    if url.isPhotoLibrary { return [Breadcrumb(title: PhotoLibraryPane.title, url: url)] }
+    if let pane = SpotlightPane(url: url) { return [Breadcrumb(title: pane.breadcrumbTitle, url: url)] }
     if let remote = RemoteLocation(url: url) {
         var loc = remote
         var crumbs: [Breadcrumb] = []

@@ -144,21 +144,77 @@ public struct TagSearch: Hashable, Sendable {
 
     /// Every file with this tag that Spotlight knows of.
     public func search() async throws(ListingError) -> [FileItem] {
-        let result: ProcessResult
-        do {
-            result = try await runProcess(URL(fileURLWithPath: "/usr/bin/mdfind"), ["-0", spotlightQuery])
-        } catch {
-            throw .other(error.message)
+        try await spotlightItems(spotlightQuery)
+    }
+}
+
+/// Every item matching a Spotlight query, listed like folder contents.
+func spotlightItems(_ query: String) async throws(ListingError) -> [FileItem] {
+    let result: ProcessResult
+    do {
+        result = try await runProcess(URL(fileURLWithPath: "/usr/bin/mdfind"), ["-0", query])
+    } catch {
+        throw .other(error.message)
+    }
+    guard result.status == 0 else { throw .other(result.stderr) }
+    let paths = result.stdout.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+    return await Task.detached(priority: .userInitiated) {
+        paths.map { DirectoryLister.makeItem(URL(fileURLWithPath: $0)) }
+    }.value
+}
+
+/// A pane of Spotlight results instead of a folder: Recents or one tag.
+public enum SpotlightPane: Hashable, Sendable {
+    case recents
+    case tag(TagSearch)
+
+    static let recentsScheme = "harbor-recents"
+
+    public init?(url: URL) {
+        if url.scheme == Self.recentsScheme { self = .recents; return }
+        guard let tag = TagSearch(url: url) else { return nil }
+        self = .tag(tag)
+    }
+
+    public var url: URL {
+        switch self {
+        case .recents: URL(string: "\(Self.recentsScheme)://recents")!
+        case .tag(let tag): tag.url
         }
-        guard result.status == 0 else { throw .other(result.stderr) }
-        let paths = result.stdout.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
-        return await Task.detached(priority: .userInitiated) {
-            paths.map { DirectoryLister.makeItem(URL(fileURLWithPath: $0)) }
-        }.value
+    }
+
+    /// Tab title.
+    public var title: String {
+        switch self {
+        case .recents: "Recents"
+        case .tag(let tag): tag.name
+        }
+    }
+
+    /// Path bar title.
+    var breadcrumbTitle: String {
+        switch self {
+        case .recents: "Recents"
+        case .tag(let tag): "Tag “\(tag.name)”"
+        }
+    }
+
+    /// Recents is Finder's: files opened in the last 30 days, no folders, no apps.
+    var query: String {
+        switch self {
+        case .recents: #"kMDItemLastUsedDate >= $time.today(-30) && kMDItemContentType != "public.folder" && kMDItemContentTypeTree != "com.apple.application""#
+        case .tag(let tag): tag.spotlightQuery
+        }
+    }
+
+    public func search() async throws(ListingError) -> [FileItem] {
+        try await spotlightItems(query)
     }
 }
 
 public extension URL {
     /// A sidebar tag's search results, not a folder.
     var isTagSearch: Bool { scheme == TagSearch.scheme }
+    /// Recents or a tag: Spotlight results, not a folder. Nothing can be created or dropped "here".
+    var isSearchResults: Bool { SpotlightPane(url: self) != nil }
 }

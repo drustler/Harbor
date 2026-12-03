@@ -129,7 +129,7 @@ enum ContextMenus {
 
     /// Menu for right-clicking empty space in a folder.
     static func backgroundMenu(folder: URL, window: WindowModel) -> [MenuEntry] {
-        if folder.isTagSearch {
+        if folder.isVirtualPane {
             return [MenuEntry(title: "Refresh", systemImage: "arrow.clockwise") { window.refresh() }]
         }
         if folder.isRemote {

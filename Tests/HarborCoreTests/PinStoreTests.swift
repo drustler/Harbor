@@ -22,8 +22,8 @@ struct PinStoreTests {
         let store = PinStore(fileURL: file, home: home)
         #expect(store.groups.count == 1)
         #expect(store.groups[0].name == "Favorites")
-        #expect(store.groups[0].pins.map(\.displayName) == ["Home", "Desktop", "Documents", "Downloads"])
-        #expect(store.groups[0].pins.map(\.symbol) == ["house", "desktopcomputer", "doc", "arrow.down.circle"])
+        #expect(store.groups[0].pins.map(\.displayName) == ["Home", "Desktop", "Documents", "Downloads", "Applications"])
+        #expect(store.groups[0].pins.map(\.symbol) == ["house", "desktopcomputer", "doc", "arrow.down.circle", "square.grid.2x2"])
         #expect(store.groups[0].pins.allSatisfy { $0.color == .blue })
     }
 
@@ -73,12 +73,12 @@ struct PinStoreTests {
     @Test func shortcutPinsAreFirstNineInOrder() throws {
         let store = PinStore(fileURL: file, home: home)
         try store.pin(try folder("F1"))
-        try store.pin(try folder("F2"))        // Favorites now has 6
+        try store.pin(try folder("F2"))        // Favorites now has 7
         let g = store.addGroup(name: "More")
         store.setCollapsed(g, true)
         for i in 1...5 { try store.pin(try folder("M\(i)"), toGroup: g) }
         let names = store.shortcutPins.map(\.displayName)
-        #expect(names == ["Home", "Desktop", "Documents", "Downloads", "F1", "F2", "M1", "M2", "M3"])
+        #expect(names == ["Home", "Desktop", "Documents", "Downloads", "Applications", "F1", "F2", "M1", "M2"])
     }
 
     @Test func corruptFileIsBackedUp() throws {
@@ -122,5 +122,26 @@ struct PinStoreTests {
         let legacy = PinStore(fileURL: file, home: home)
         #expect(legacy.groups.first?.pins.first?.displayName == "Home")
         #expect(legacy.groups.first?.pins.first?.remote == nil)
+    }
+
+    @Test func existingFavoritesGetApplicationsOnce() throws {
+        // A sidebar from before Applications was a favorite.
+        let old = #"[{"id":"7C9E6679-7425-40DE-944B-E07FC1F90AE7","isCollapsed":false,"name":"Favorites","pins":[{"bookmark":"","color":"blue","displayName":"Home","id":"9C9E6679-7425-40DE-944B-E07FC1F90AE7","lastKnownPath":"/tmp","symbol":"house"}]}]"#
+        try old.write(to: file, atomically: true, encoding: .utf8)
+        let store = PinStore(fileURL: file, home: home)
+        #expect(store.groups[0].pins.map(\.displayName) == ["Home", "Applications"])
+        #expect(store.groups[0].pins[1].lastKnownPath == "/Applications")
+        // Removed by the user: it stays removed.
+        store.unpin(store.groups[0].pins[1].id)
+        let reloaded = PinStore(fileURL: file, home: home)
+        #expect(reloaded.groups[0].pins.map(\.displayName) == ["Home"])
+    }
+
+    @Test func applicationsIsNotAddedTwice() throws {
+        let store = PinStore(fileURL: file, home: home)
+        try store.save()
+        try FileManager.default.removeItem(at: home.appendingPathComponent("pins.migrations"))
+        let reloaded = PinStore(fileURL: file, home: home)
+        #expect(reloaded.groups[0].pins.filter { $0.lastKnownPath == "/Applications" }.count == 1)
     }
 }

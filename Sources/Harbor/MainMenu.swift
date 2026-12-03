@@ -61,6 +61,7 @@ enum MainMenu {
                 return entry
             } + [.separator(), item("New Tag…", #selector(MainWindowController.newTag(_:)), "")]),
             item("Pin to Sidebar", #selector(MainWindowController.pinSelection(_:)), "d"),
+            item("New Sidebar Group", #selector(MainWindowController.newSidebarGroup(_:)), ""),
             item("Copy Path", #selector(MainWindowController.copyPath(_:)), "c", [.command, .option]),
             .separator(),
             item("Download To…", #selector(MainWindowController.downloadTo(_:)), ""),

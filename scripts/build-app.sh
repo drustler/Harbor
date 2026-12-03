@@ -13,10 +13,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Harbor" "$APP/Contents/MacOS/Harbor"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-if codesign --force --sign "Harbor Local Signing" --options runtime "$APP" 2>/dev/null; then
+if codesign --force --sign "Harbor Local Signing" --options runtime --entitlements Resources/Harbor.entitlements "$APP" 2>/dev/null; then
   echo "Signed with Harbor Local Signing."
 else
-  codesign --force --sign - "$APP"
+  codesign --force --sign - --entitlements Resources/Harbor.entitlements "$APP"
   echo "WARNING: signed ad-hoc. Run scripts/finish-signing-setup.sh once for a stable identity."
 fi
 echo "Built $APP"

@@ -26,7 +26,7 @@ final class TabModel {
     @ObservationIgnored private var lastRemoteLoad: Date?
     var isRemote: Bool { loadedURL?.isRemote == true }
     /// Showing a sidebar tag's Spotlight results, not a folder.
-    var isTagSearch: Bool { loadedURL?.isTagSearch == true }
+    var isSearchResults: Bool { loadedURL?.isSearchResults == true }
     private(set) var isLoading = false
     var selection: Set<URL> = []
     /// Item whose name is being edited inline.
@@ -77,7 +77,8 @@ final class TabModel {
         isLoading = true
         loadTask?.cancel()
         if url.isRemote { loadRemote(url, showHidden: showHidden); return }
-        if url.isTagSearch { loadTagSearch(url); return }
+        if url.isSearchResults { loadSpotlight(url); return }
+        if url.isPhotoLibrary { isLoading = false; return }   // PhotoGridView shows the library itself
         loadTask = Task { [weak self] in
             do {
                 let listed = try await DirectoryLister().list(url, showHidden: showHidden)
@@ -123,9 +124,9 @@ final class TabModel {
         }
     }
 
-    /// Every file with a tag, from Spotlight. Re-run when the tab comes back or tags change.
-    private func loadTagSearch(_ url: URL) {
-        guard let search = TagSearch(url: url) else { return }
+    /// Recents or every file with a tag, from Spotlight. Re-run when the tab comes back or tags change.
+    private func loadSpotlight(_ url: URL) {
+        guard let search = SpotlightPane(url: url) else { return }
         loadTask = Task { [weak self] in
             do {
                 let found = try await search.search()
@@ -193,7 +194,7 @@ final class TabModel {
             guard isVisible != oldValue else { return }
             guard isVisible, let url = loadedURL else { stopWatching(); return }
             // Servers can't be watched: re-list when the tab comes back after a while.
-            if url.isTagSearch { reload(); return }
+            if url.isSearchResults { reload(); return }
             if url.isRemote {
                 if remoteError != nil || Date().timeIntervalSince(lastRemoteLoad ?? .distantPast) > 60 { reload() }
                 return
@@ -205,7 +206,7 @@ final class TabModel {
 
     private func restartWatcherIfVisible(_ url: URL) {
         stopWatching()
-        guard isVisible, !url.isRemote, !url.isTagSearch else { return }
+        guard isVisible, !url.isRemote, !url.isVirtualPane else { return }
         let w = DirectoryWatcher(url: url) { [weak self] in
             Task { @MainActor in self?.scheduleReload() }
         }

@@ -133,7 +133,7 @@ struct FileGridView: View {
     }
 
     func drop(_ urls: [URL], into folder: URL) {
-        guard !folder.isTagSearch else { NSSound.beep(); return }
+        guard !folder.isVirtualPane else { NSSound.beep(); return }
         window.activate(pane: paneIndex)
         let mode: TransferMode = NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote) || folder.isRemote ? .copy : defaultDragMode(sources: urls, destination: folder)
         FileActions.transfer(urls, to: folder, mode: mode, in: window)

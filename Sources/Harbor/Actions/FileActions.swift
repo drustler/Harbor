@@ -166,7 +166,7 @@ enum FileActions {
 
     static func transfer(_ urls: [URL], to folder: URL, mode: TransferMode, in window: WindowModel) {
         guard !urls.isEmpty else { return }
-        guard !folder.isRemote, !folder.isTagSearch else { NSSound.beep(); return }   // nothing is written to servers; a tag is no folder
+        guard !folder.isRemote, !folder.isVirtualPane else { NSSound.beep(); return }   // nothing is written to servers; a tag is no folder
         if urls.contains(where: \.isRemote) {
             let remote = urls.compactMap(RemoteLocation.init(url:))
             RemoteActions.download(remote, to: folder, in: window)
@@ -223,7 +223,7 @@ enum FileActions {
         let alert = NSAlert()
         let count = urls.count == 1 ? "“\(urls[0].lastPathComponent)”" : "\(urls.count) items"
         let folderName = FileManager.default.displayName(atPath: destination.path)
-        guard !destination.isRemote, !destination.isTagSearch else { NSSound.beep(); return }   // nothing is written to servers; a tag is no folder
+        guard !destination.isRemote, !destination.isVirtualPane else { NSSound.beep(); return }   // nothing is written to servers; a tag is no folder
         let verb = urls.contains(where: \.isRemote) ? "Download" : (mode == .copy ? "Copy" : "Move")
         alert.messageText = "\(verb) \(count) to “\(folderName)”?"
         alert.informativeText = destination.path

@@ -25,6 +25,12 @@ wanted for daily use. It's a work in progress and I've only tested it on macOS 2
   colors, folders tinted in their tag color, and a Tags section in the sidebar that lists
   every file with a tag (via Spotlight).
   Harbor uses the same tags as Finder, so they show up in both.
+- A sidebar like Finder's: Recents (documents you opened in the last 30 days, via
+  Spotlight), Favorites with Applications, iCloud Drive, and iCloud Photos.
+- iCloud Photos shows your Photos library in a pane, iCloud photos included. Double-click
+  opens a copy; right-click exports copies to Downloads, the other pane or any folder, or
+  copies them for pasting; you can also drag photos out. Harbor asks for access to Photos
+  once and never changes the library.
 
 Harbor is written in Swift (AppKit and SwiftUI) and builds with Swift Package Manager.
 You don't need Xcode.
@@ -93,6 +99,7 @@ without Xcode).
 - **Panes:** the pane you're working in shows its path bar normally; the others are dimmed.
 - **Pins:** drag a folder to the sidebar, right-click → Pin to Sidebar, or ⌘D. Right-click a
   pin to rename it or change its icon and colour. The first nine pins open with ⌘1…⌘9.
+  For a new group, right-click the sidebar or choose File › New Sidebar Group.
 - **Safety:** delete always moves to the Trash. Replace on a name conflict moves the old item
   to the Trash first. ⌘Z undoes rename, move, copy, trash and new file.
 

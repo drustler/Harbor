@@ -149,6 +149,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     }
     @objc func duplicateSelection(_ sender: Any?) { FileActions.duplicate(selection, in: model) }
     @objc func moveToTrash(_ sender: Any?) { FileActions.trash(selection, in: model) }
+    @objc func toggleTagColor(_ sender: NSMenuItem) {
+        guard let color = TagColor(rawValue: sender.tag) else { return }
+        TagActions.toggle(color, on: TagActions.taggable(tab.selectedItems), in: model)
+    }
+    @objc func newTag(_ sender: Any?) {
+        TagActions.newTag(on: TagActions.taggable(tab.selectedItems), in: model)
+    }
     @objc func getInfo(_ sender: Any?) {
         for item in tab.selectedItems.prefix(5) { InfoPanel.show(item.url) }
         if tab.selectedItems.isEmpty { InfoPanel.show(currentFolder) }
@@ -173,7 +180,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     static let fileCommands: Set<Selector> = [
         #selector(openSelection(_:)), #selector(goToEnclosingFolder(_:)), #selector(duplicateSelection(_:)),
         #selector(moveToTrash(_:)), #selector(renameSelection(_:)), #selector(copyToOtherPane(_:)),
-        #selector(moveToOtherPane(_:)), #selector(pinSelection(_:)),
+        #selector(moveToOtherPane(_:)), #selector(pinSelection(_:)), #selector(toggleTagColor(_:)), #selector(newTag(_:)),
     ]
 
     /// Commands that would change the folder shown. Off on servers (Harbor never writes there).
@@ -187,6 +194,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         let hasSelection = !selection.isEmpty
         if let action = item.action, Self.writeCommands.contains(action), model.activeTab.url.isRemote {
             return false
+        }
+        // A tag list isn't a folder: nothing can be created or pasted "here", but its files work as usual.
+        if model.activeTab.url.isTagSearch {
+            switch item.action {
+            case #selector(newFileDefault(_:)), #selector(newFileFromTemplate(_:)), #selector(newFolder(_:)),
+                 #selector(paste(_:)), #selector(pasteMove(_:)):
+                return false
+            case #selector(getInfo(_:)), #selector(pinSelection(_:)), #selector(copyPath(_:)):
+                if !hasSelection { return false }
+            default: break
+            }
         }
         // Nothing is written to a server: no copying into a server pane either.
         if item.action == #selector(copyToOtherPane(_:)), model.otherPaneFolder?.isRemote == true { return false }
@@ -202,6 +220,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         if let action = item.action, Self.fileCommands.contains(action),
            window?.firstResponder is NSText || window?.firstResponder is TerminalView || tab.renamingURL != nil {
             return false
+        }
+        if item.action == #selector(toggleTagColor(_:)) || item.action == #selector(newTag(_:)) {
+            let urls = TagActions.taggable(tab.selectedItems)
+            if let color = TagColor(rawValue: item.tag), item.action == #selector(toggleTagColor(_:)), urls.count <= 200 {
+                let sets = urls.map(readTags)
+                item.state = !sets.isEmpty && sets.allSatisfy { $0.contains { $0.isStandard(color) } } ? .on : .off
+            }
+            return !urls.isEmpty
         }
         switch item.action {
         case #selector(toggleTerminal(_:)):

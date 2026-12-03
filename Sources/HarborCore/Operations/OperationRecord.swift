@@ -6,6 +6,8 @@ public enum UndoStep: Sendable, Equatable {
     case moved(from: URL, to: URL)
     case trashed(original: URL, trashedAt: URL)
     case renamed(from: URL, to: URL)
+    /// Finder tags changed on an item.
+    case tagged(URL, before: [FileTag], after: [FileTag])
 }
 
 /// Everything one operation did, in order, so it can be undone.

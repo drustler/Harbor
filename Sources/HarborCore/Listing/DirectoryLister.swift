@@ -67,7 +67,8 @@ public struct DirectoryLister: Sendable {
         return FileItem(url: url, name: name, isDirectory: isDirectory, isPackage: isPackage,
                         isHidden: v?.isHidden ?? name.hasPrefix("."), isSymlink: isSymlink, isBrokenSymlink: broken,
                         size: isDirectory && !isPackage ? nil : (v?.fileSize).map(Int64.init),
-                        modified: v?.contentModificationDate, kind: v?.localizedTypeDescription ?? "Document")
+                        modified: v?.contentModificationDate, kind: v?.localizedTypeDescription ?? "Document",
+                        tags: readTags(url))
     }
 }
 

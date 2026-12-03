@@ -151,6 +151,22 @@ struct SidebarView: View {
                         }
                 }
             }
+            Section("Tags") {
+                ForEach(TagColor.menuOrder, id: \.self) { color in
+                    let search = TagSearch(name: color.standardName)
+                    Label { Text(color.standardName) } icon: { Image(nsImage: TagActions.dotImage(color)) }
+                        .fontWeight(TagSearch(url: window.activeTab.url) == search ? .semibold : .regular)
+                        .contentShape(Rectangle())
+                        .onTapGesture { window.open(search.url, inNewTab: NSEvent.modifierFlags.contains(.command)) }
+                        .contextMenu {
+                            Button("Open in New Tab") { window.open(search.url, inNewTab: true) }
+                            if let other = window.otherPaneIndex {
+                                Button("Open in \(window.otherPaneTitle ?? "Other") Pane") { window.open(search.url, pane: other) }
+                            }
+                        }
+                        .help("Every file tagged \(color.standardName), found with Spotlight")
+                }
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {

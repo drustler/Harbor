@@ -245,7 +245,7 @@ struct FileTableView: NSViewRepresentable {
             } else {
                 tableView.setDropRow(-1, dropOperation: .on)
             }
-            guard let target else { return [] }
+            guard let target, !target.isTagSearch else { return [] }   // only onto real folders in a tag list
             if NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote) { return .copy }
             return defaultDragMode(sources: urls, destination: target) == .move ? .move : .copy
         }
@@ -254,6 +254,7 @@ struct FileTableView: NSViewRepresentable {
                        dropOperation: NSTableView.DropOperation) -> Bool {
             guard !tab.isRemote, let urls = FileActions.droppedURLs(from: info.draggingPasteboard), let folder = tab.loadedURL else { return false }
             let target = (row >= 0 && items.indices.contains(row) && items[row].isBrowsable) ? items[row].url : folder
+            guard !target.isTagSearch else { return false }
             let mode: TransferMode = NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote)
                 ? .copy : defaultDragMode(sources: urls, destination: target)
             activate()
@@ -282,7 +283,7 @@ struct FileTableView: NSViewRepresentable {
     }
 }
 
-/// Adds Harbor's keys: Return renames, Space previews, Tab switches pane.
+/// Adds Harbor's keys: Return opens, ⇧/⌥ Return renames, Space previews, Tab switches pane.
 final class HarborTableView: NSTableView {
     weak var coordinator: FileTableView.Coordinator?
 
@@ -300,8 +301,10 @@ final class HarborTableView: NSTableView {
         guard let c = coordinator else { return super.keyDown(with: event) }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
         switch (event.keyCode, mods) {
-        case (36, []), (76, []):                        // Return / Enter → open (F2 renames)
+        case (36, []), (76, []):                        // Return / Enter → open
             c.window.controller?.openSelection(nil)
+        case (36, [.shift]), (76, [.shift]), (36, [.option]), (76, [.option]):   // ⇧↩ / ⌥↩ → rename (like F2)
+            c.window.controller?.renameSelection(nil)
         case (49, []):                                  // Space → Quick Look
             c.window.controller?.toggleQuickLook(nil)
         case (48, []) where c.window.state.isSplit:     // Tab → other pane
@@ -331,6 +334,9 @@ final class RenameField: NSTextField {
 
 final class NameCell: NSTableCellView {
     private let badge = NSImageView()
+    private let dots = TagDotsView()
+    /// The name's own width, so the dots sit right after it (it shrinks when the column is narrow).
+    private var nameWidth: NSLayoutConstraint!
     let nameField: RenameField = {
         let f = RenameField(labelWithString: "")
         return f
@@ -355,6 +361,17 @@ final class NameCell: NSTableCellView {
         addSubview(image)
         addSubview(text)
         addSubview(badge)
+        dots.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(dots)
+        // The name shrinks (truncates) before the dots do; dots sit right after the name.
+        nameWidth = text.widthAnchor.constraint(equalToConstant: 100)
+        nameWidth.priority = .defaultHigh
+        nameWidth.isActive = true
+        let fill = text.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2)
+        fill.priority = .defaultLow   // without dots the name uses the whole column
+        fill.isActive = true
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        dots.setContentCompressionResistancePriority(.required, for: .horizontal)
         imageView = image
         textField = text
         NSLayoutConstraint.activate([
@@ -367,7 +384,10 @@ final class NameCell: NSTableCellView {
             badge.widthAnchor.constraint(equalToConstant: 9),
             badge.heightAnchor.constraint(equalToConstant: 9),
             text.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 6),
-            text.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            dots.leadingAnchor.constraint(equalTo: text.trailingAnchor, constant: 4),
+            dots.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -2),
+            dots.centerYAnchor.constraint(equalTo: centerYAnchor),
+            dots.heightAnchor.constraint(equalToConstant: TagDotsView.dot + 2),
             text.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
@@ -375,11 +395,15 @@ final class NameCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 
     @MainActor func configure(_ item: FileItem) {
-        imageView?.image = IconCache.icon(for: item.url, isDirectory: item.isDirectory)
+        imageView?.image = IconCache.icon(for: item)
         imageView?.alphaValue = item.isHidden ? 0.5 : 1
         textField?.stringValue = item.name
         textField?.textColor = item.isBrokenSymlink ? .secondaryLabelColor : .labelColor
         badge.isHidden = !item.isSymlink
+        dots.colors = item.dotColors
+        // No dots: the field may use the whole column (also while renaming).
+        nameWidth.isActive = !item.dotColors.isEmpty
+        if nameWidth.isActive { nameWidth.constant = ceil(nameField.attributedStringValue.size().width) + 6 }
         toolTip = item.isBrokenSymlink ? "\(item.name) — the original item can't be found" : nil
     }
 }

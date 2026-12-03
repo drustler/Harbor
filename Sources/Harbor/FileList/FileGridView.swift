@@ -64,7 +64,15 @@ struct FileGridView: View {
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.space) { window.controller?.toggleQuickLook(nil); return .handled }
-        .onKeyPress(.return) { window.controller?.openSelection(nil); return .handled }   // F2 renames
+        .onKeyPress(keys: [.return]) { press in
+            // Return opens; ⇧↩ / ⌥↩ rename (like F2).
+            if press.modifiers.contains(.shift) || press.modifiers.contains(.option) {
+                window.controller?.renameSelection(nil)
+            } else {
+                window.controller?.openSelection(nil)
+            }
+            return .handled
+        }
         .onKeyPress(.tab) {
             guard window.state.isSplit else { return .ignored }
             window.switchPane()
@@ -125,6 +133,7 @@ struct FileGridView: View {
     }
 
     func drop(_ urls: [URL], into folder: URL) {
+        guard !folder.isTagSearch else { NSSound.beep(); return }
         window.activate(pane: paneIndex)
         let mode: TransferMode = NSEvent.modifierFlags.contains(.option) || urls.contains(where: \.isRemote) || folder.isRemote ? .copy : defaultDragMode(sources: urls, destination: folder)
         FileActions.transfer(urls, to: folder, mode: mode, in: window)
@@ -150,7 +159,7 @@ struct GridCell: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Image(nsImage: thumbnail ?? IconCache.icon(for: item.url, isDirectory: item.isDirectory))
+            Image(nsImage: thumbnail ?? IconCache.icon(for: item))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
@@ -180,6 +189,7 @@ struct GridCell: View {
                     .padding(.vertical, 1)
                     .foregroundStyle(isSelected ? Color.white : (item.isBrokenSymlink ? Color.secondary : Color.primary))
                     .background(RoundedRectangle(cornerRadius: 4).fill(isSelected ? Color.accentColor : .clear))
+                TagDots(colors: item.dotColors)
             }
         }
         .frame(width: size + 36)

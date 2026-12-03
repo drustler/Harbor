@@ -15,12 +15,16 @@ wanted for daily use. It's a work in progress and I've only tested it on macOS 2
 - A terminal inside the window. F4 opens a shell below the folder view. It starts in the
   folder you're looking at and follows you when you navigate, and a `cd` in the terminal
   moves the view along.
-- Return opens, F2 renames. In Finder, Return starts renaming and opening needs ⌘↓.
+- Return opens, ⇧Return (or F2) renames. In Finder, Return starts renaming and opening needs ⌘↓.
 - A filter bar. ⌘I narrows down the current folder while you type. Finder's search field
   starts a search, by default across the whole Mac.
 - Servers over SSH. Open a folder on a server in a pane and pull results down with F5 or
   by dragging. Update from Server later fetches only new and changed files. Harbor only
   reads from servers and never changes anything there.
+- Finder tags. Colored dots next to names, right-click › Tags, ⌃1 to ⌃7 for the seven
+  colors, folders tinted in their tag color, and a Tags section in the sidebar that lists
+  every file with a tag (via Spotlight).
+  Harbor uses the same tags as Finder, so they show up in both.
 
 Harbor is written in Swift (AppKit and SwiftUI) and builds with Swift Package Manager.
 You don't need Xcode.
@@ -149,7 +153,8 @@ opens it.
 | Open / enclosing folder | Return, ⌘O or ⌘↓ / ⌘↑ |
 | Back / forward | ⌘[ / ⌘] |
 | Open | Return |
-| Rename | F2 |
+| Rename | ⇧Return or F2 |
+| Tag Red, Orange, Yellow, Green, Blue, Purple, Gray | ⌃1…⌃7 |
 | Quick Look / Get Info | Space / ⌥⌘I |
 | Undo / redo | ⌘Z / ⇧⌘Z |
 | Copy / paste / paste as move | ⌘C / ⌘V / ⌥⌘V |

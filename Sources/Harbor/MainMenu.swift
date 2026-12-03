@@ -1,4 +1,5 @@
 import AppKit
+import HarborCore
 
 /// Builds the menu bar. Most items target nil, so they reach the key window's
 /// MainWindowController through the responder chain.
@@ -54,6 +55,11 @@ enum MainMenu {
             item("Get Info", #selector(MainWindowController.getInfo(_:)), "i", [.command, .option]),
             item("Quick Look", #selector(MainWindowController.toggleQuickLook(_:)), "y"),
             .separator(),
+            submenu("Tags", TagColor.menuOrder.enumerated().map { i, color in
+                let entry = item(color.standardName, #selector(MainWindowController.toggleTagColor(_:)), "\(i + 1)", [.control], tag: color.rawValue)
+                entry.image = TagActions.dotImage(color)
+                return entry
+            } + [.separator(), item("New Tag…", #selector(MainWindowController.newTag(_:)), "")]),
             item("Pin to Sidebar", #selector(MainWindowController.pinSelection(_:)), "d"),
             item("Copy Path", #selector(MainWindowController.copyPath(_:)), "c", [.command, .option]),
             .separator(),

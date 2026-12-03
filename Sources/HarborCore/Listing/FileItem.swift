@@ -16,9 +16,12 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public let size: Int64?
     public let modified: Date?
     public let kind: String
+    /// Finder tags (local files only).
+    public var tags: [FileTag]
 
     public init(url: URL, name: String, isDirectory: Bool, isPackage: Bool, isHidden: Bool, isSymlink: Bool,
-                isBrokenSymlink: Bool, size: Int64?, modified: Date?, kind: String) {
+                isBrokenSymlink: Bool, size: Int64?, modified: Date?, kind: String, tags: [FileTag] = []) {
+        self.tags = tags
         self.url = url
         self.name = name
         self.isDirectory = isDirectory

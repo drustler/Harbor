@@ -272,6 +272,9 @@ public actor FileOperations {
             case .renamed(let from, let to):
                 try wrap(to) { try fm.moveItem(at: to, to: from) }
                 redo.append(.renamed(from: to, to: from))
+            case .tagged(let url, let before, let after):
+                do { try writeTags(before, to: url) } catch { throw FileOpError.failed(path: url.path, reason: "\(error)") }
+                redo.append(.tagged(url, before: after, after: before))
             }
         }
         return OperationRecord(steps: redo)

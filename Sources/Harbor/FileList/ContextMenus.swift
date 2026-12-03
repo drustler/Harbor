@@ -13,6 +13,9 @@ struct MenuEntry: Identifiable {
     var children: [MenuEntry] = []
     var isSeparator = false
     var isEnabled = true
+    /// Shows a colored dot (Tags menu).
+    var tagColor: TagColor?
+    var isChecked = false
 
     static let separator = MenuEntry(isSeparator: true)
 }
@@ -39,6 +42,8 @@ enum ContextMenus {
             entries.append(MenuEntry(title: "Open With", systemImage: "app", lazyChildren: LazyMenu { openWithEntries(single.url) }))
         }
         entries += [
+            .separator,
+            MenuEntry(title: "Tags", systemImage: "tag", lazyChildren: LazyMenu { TagActions.menuEntries(for: items, in: window) }),
             .separator,
             MenuEntry(title: "Rename", systemImage: "pencil", action: { window.activeTabModel.renamingURL = single?.url }, isEnabled: single != nil),
             MenuEntry(title: "Duplicate", systemImage: "plus.square.on.square") { FileActions.duplicate(urls, in: window) },
@@ -124,6 +129,9 @@ enum ContextMenus {
 
     /// Menu for right-clicking empty space in a folder.
     static func backgroundMenu(folder: URL, window: WindowModel) -> [MenuEntry] {
+        if folder.isTagSearch {
+            return [MenuEntry(title: "Refresh", systemImage: "arrow.clockwise") { window.refresh() }]
+        }
         if folder.isRemote {
             return [
                 MenuEntry(title: "Refresh", systemImage: "arrow.clockwise") { window.refresh() },
@@ -195,6 +203,8 @@ enum ContextMenus {
         if entry.isSeparator { return .separator() }
         let item = ClosureMenuItem(title: entry.title, action: entry.action)
         if let symbol = entry.systemImage { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        if let color = entry.tagColor { item.image = TagActions.dotImage(color) }
+        item.state = entry.isChecked ? .on : .off
         item.isEnabled = entry.isEnabled
         if !entry.children.isEmpty { item.submenu = nsMenu(entry.children) }
         if let lazy = entry.lazyChildren { item.submenu = nsMenu(lazy.make()) }
@@ -214,6 +224,10 @@ struct MenuEntriesView: View {
                 Menu(entry.title) { MenuEntriesView(entries: entry.children) }
             } else if let lazy = entry.lazyChildren {
                 Menu(entry.title) { LazyMenuEntries(make: lazy.make) }
+            } else if let color = entry.tagColor {
+                Button { entry.action?() } label: {
+                    Label { Text((entry.isChecked ? "✓ " : "") + entry.title) } icon: { Image(nsImage: TagActions.dotImage(color)) }
+                }
             } else if let symbol = entry.systemImage {
                 Button { entry.action?() } label: { Label(entry.title, systemImage: symbol) }.disabled(!entry.isEnabled)
             } else {

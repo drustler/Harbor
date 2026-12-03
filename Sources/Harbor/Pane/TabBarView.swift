@@ -18,7 +18,7 @@ struct TabBarView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(Array(pane.tabs.enumerated()), id: \.element.id) { index, tab in
-                        TabButton(title: title(for: tab.url), path: tab.url.path,
+                        TabButton(title: title(for: tab.url), path: tab.url.isFileURL ? tab.url.path : model.displayName(tab.url),
                                   isActive: tab.id == pane.activeTabID,
                                   canClose: pane.tabs.count > 1 || model.state.isSplit,
                                   select: {
@@ -73,9 +73,7 @@ struct TabBarView: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    func title(for url: URL) -> String {
-        url.path == "/" ? "Macintosh HD" : FileManager.default.displayName(atPath: url.path)
-    }
+    func title(for url: URL) -> String { model.displayName(url) }
 }
 
 struct TabButton: View {
